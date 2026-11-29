@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Stream;
 import net.aquiferic.diversitycore.api.registry.CropTextureRatio;
 import net.aquiferic.diversitycore.api.registry.ContentRegistry;
 import net.aquiferic.diversitycore.api.registry.CropModelType;
@@ -13,13 +14,20 @@ import net.minecraft.client.data.models.BlockModelGenerators;
 import net.minecraft.client.data.models.ItemModelGenerators;
 import net.minecraft.client.data.models.ModelProvider;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
+import net.minecraft.client.data.models.blockstates.MultiPartGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
 import net.minecraft.client.data.models.model.ModelLocationUtils;
 import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Direction;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CaveVines;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.VineBlock;
 
 public final class ModModelProvider extends ModelProvider {
     private final ContentRegistry content;
@@ -52,6 +60,73 @@ public final class ModModelProvider extends ModelProvider {
             cropModels(blocks, definition.entry().block().get(), java.util.Optional.of(net.minecraft.world.level.block.CropBlock.AGE),
                     definition.textures(), definition.model(), definition.textureRatio());
         }
+        for (var definition : content.berryBushDefinitions()) {
+            var block = definition.entry().block().get();
+            blocks.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
+                    .with(PropertyDispatch.initial(SweetBerryBushBlock.AGE).generate(age -> {
+                        String suffix = "_stage" + age;
+                        var model = ModelLocationUtils.getModelLocation(block, suffix);
+                        var texture = new Material(definition.texture().withSuffix(suffix));
+                        return BlockModelGenerators.plainVariant(
+                                ModelTemplates.CROSS.create(model, TextureMapping.cross(texture), blocks.modelOutput));
+                    })));
+        }
+        for (var definition : content.vineDefinitions()) {
+            surfaceVineModels(blocks, definition.entry().block().get(), definition.texture());
+        }
+        for (var definition : content.hangingVineDefinitions()) {
+            hangingVineModels(blocks, definition.entry().head().get(), definition.texture());
+            hangingVineModels(blocks, definition.entry().body().get(), definition.texture().withSuffix("_plant"));
+        }
+    }
+
+    private static void surfaceVineModels(BlockModelGenerators blocks, Block block, Identifier texture) {
+        var multipart = MultiPartGenerator.multiPart(block);
+        for (boolean ripe : new boolean[] {false, true}) {
+            String suffix = ripe ? "_ripe" : "";
+            var model = ModelLocationUtils.getModelLocation(block, suffix);
+            blocks.modelOutput.accept(model, () -> surfaceVineGeometry(texture.withSuffix(suffix)));
+            var variant = BlockModelGenerators.plainVariant(model);
+            var noFaces = BlockModelGenerators.condition().term(CaveVines.BERRIES, ripe);
+            VineBlock.PROPERTY_BY_DIRECTION.values().forEach(face -> noFaces.term(face, false));
+            for (Direction direction : Direction.values()) {
+                if (direction == Direction.DOWN) continue;
+                var rotated = switch (direction) {
+                    case EAST -> variant.with(BlockModelGenerators.Y_ROT_90.then(BlockModelGenerators.UV_LOCK));
+                    case SOUTH -> variant.with(BlockModelGenerators.Y_ROT_180.then(BlockModelGenerators.UV_LOCK));
+                    case WEST -> variant.with(BlockModelGenerators.Y_ROT_270.then(BlockModelGenerators.UV_LOCK));
+                    case UP -> variant.with(BlockModelGenerators.X_ROT_270.then(BlockModelGenerators.UV_LOCK));
+                    default -> variant;
+                };
+                multipart.with(BlockModelGenerators.condition().term(CaveVines.BERRIES, ripe)
+                        .term(VineBlock.getPropertyForFace(direction), true), rotated);
+                multipart.with(noFaces, rotated);
+            }
+        }
+        blocks.blockStateOutput.accept(multipart);
+    }
+
+    private static JsonObject surfaceVineGeometry(Identifier texture) {
+        var model = new JsonObject();
+        model.addProperty("ambientocclusion", false);
+        var textures = new JsonObject();
+        textures.addProperty("particle", texture.toString());
+        textures.addProperty("vine", texture.toString());
+        model.add("textures", textures);
+        var elements = new JsonArray();
+        elements.add(plane(0, 0, 0.8F, 16, 16, 0.8F, "north", "south", "vine", true));
+        model.add("elements", elements);
+        return model;
+    }
+
+    private static void hangingVineModels(BlockModelGenerators blocks, Block block, Identifier texture) {
+        blocks.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
+                .with(PropertyDispatch.initial(CaveVines.BERRIES).generate(ripe -> {
+                    String suffix = ripe ? "_ripe" : "";
+                    var model = ModelLocationUtils.getModelLocation(block, suffix);
+                    return BlockModelGenerators.plainVariant(ModelTemplates.CROSS.create(model,
+                            TextureMapping.cross(new Material(texture.withSuffix(suffix))), blocks.modelOutput));
+                })));
     }
 
     private static void cropModels(BlockModelGenerators blocks, CropPlantBlock block, List<Identifier> textures, CropModelType type, CropTextureRatio ratio) {
@@ -146,10 +221,16 @@ public final class ModModelProvider extends ModelProvider {
     }
 
     @Override
-    protected java.util.stream.Stream<? extends net.minecraft.core.Holder<net.minecraft.world.level.block.Block>> getKnownBlocks() {
-        return java.util.stream.Stream.concat(content.simpleCropDefinitions().stream().map(d -> d.entry().block()), java.util.stream.Stream.concat(content.blockDefinitions().stream().map(d -> d.holder()),
-            content.cropDefinitions().stream().flatMap(d -> java.util.stream.Stream.concat(
-                java.util.stream.Stream.of(d.entry().block()), d.entry().upperBlock().stream()))));
+    protected Stream<? extends Holder<Block>> getKnownBlocks() {
+        return Stream.<Stream<? extends Holder<Block>>>of(
+                content.simpleCropDefinitions().stream().map(d -> d.entry().block()),
+                content.blockDefinitions().stream().map(d -> d.holder()),
+                content.cropDefinitions().stream().flatMap(d -> Stream.concat(
+                        Stream.of(d.entry().block()), d.entry().upperBlock().stream())),
+                content.berryBushDefinitions().stream().map(d -> d.entry().block()),
+                content.vineDefinitions().stream().map(d -> d.entry().block()),
+                content.hangingVineDefinitions().stream().flatMap(d -> Stream.of(d.entry().head(), d.entry().body())))
+                .flatMap(blocks -> blocks);
     }
 
     @Override

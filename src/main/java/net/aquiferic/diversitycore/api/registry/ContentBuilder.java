@@ -30,6 +30,11 @@ public abstract class ContentBuilder<S extends ContentBuilder<S>> {
         return self();
     }
 
+    /** Using default locale "en_us". */
+    public final S displayName(String name) {
+        return displayName("en_us", name);
+    }
+
     /** Resource Identifier，e.g. <code>diversitycore:item/wrench</code> */
     public final S texture(String textureId) {
         return texture(Identifier.parse(textureId));

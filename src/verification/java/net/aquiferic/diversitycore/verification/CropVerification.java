@@ -17,6 +17,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,6 +29,8 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
@@ -47,6 +53,7 @@ public final class CropVerification {
     static SimpleCropEntry vanillaSimple, vanillaCross, simpleSelfSeeded;
     static SimpleCropEntry customSimpleLoot;
     static SimpleCropEntry rangedProduceFortune;
+    static BerryBushEntry gentleBerries, thornyBerries;
     static CropEntry fixedProduceFortune, disabledProduceFortune;
     static CropEntry customTallLoot, customNativeLoot, emptyLoot;
     static CropEntry single, tall, whole, water, rice, custom, stopped, minimum, maximum, externalSeed, bonus, conditional, tagged, waterWhole, tallBonus;
@@ -56,6 +63,15 @@ public final class CropVerification {
     static void register(IEventBus bus, ContentRegistry registry) {
         contracts();
         content = registry;
+        gentleBerries = registry.crops().createBerryBush("gentle_bush", "gentle_berries")
+            .texture("minecraft:block/sweet_berry_bush").displayName("en_us", "Gentle Berry Bush")
+            .hurtsEntity(false)
+            .berry(item -> item.texture("minecraft:item/sweet_berries")
+                .properties(p -> p.food(net.minecraft.world.food.Foods.SWEET_BERRIES)))
+            .register();
+        thornyBerries = registry.crops().createBerryBush("thorny_bush", "thorny_berries")
+            .texture("minecraft:block/sweet_berry_bush")
+            .berry(item -> item.texture("minecraft:item/sweet_berries")).register();
         var fortuneConfig = CropLootTables.crop().produce(2, true).bonusSeeds(0);
         var fortuneSnapshot = fortuneConfig.build();
         fortuneConfig.produce(2, false);
@@ -143,6 +159,9 @@ public final class CropVerification {
         TESTS.put("crop_produce_fortune", CropVerification::produceFortune);
         TESTS.put("crop_vanilla_simple", CropVerification::vanillaSimple);
         TESTS.put("crop_simple_self_seeded", CropVerification::simpleSelfSeeded);
+        TESTS.put("berry_bush_lifecycle", CropVerification::berryBushLifecycle);
+        TESTS.put("berry_bush_damage", CropVerification::berryBushDamage);
+        VineVerification.register(registry, TESTS);
         TESTS.put("crop_shapes", CropVerification::shapes);
         TESTS.put("crop_tall_growth", CropVerification::tallGrowth);
         TESTS.put("crop_water", CropVerification::water);
@@ -393,6 +412,84 @@ public final class CropVerification {
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         h.assertTrue(!level.getBlockState(pos).is(block), "Vanilla soil survival rules apply");
         h.succeed();
+    }
+
+    private static void berryBushLifecycle(GameTestHelper h) {
+        var block = gentleBerries.block().get();
+        var berry = gentleBerries.berry().get();
+        var level = h.getLevel();
+        var pos = h.absolutePos(POS);
+        level.setBlockAndUpdate(pos.below(), Blocks.DIRT.defaultBlockState());
+        var player = h.makeMockServerPlayer(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(berry, 2));
+        var soilHit = new BlockHitResult(Vec3.atCenterOf(pos.below()), Direction.UP, pos.below(), false);
+        berry.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, soilHit));
+        h.assertTrue(player.getMainHandItem().getCount() == 1 && level.getBlockState(pos).is(block),
+                "One berry plants the bush in dirt");
+        h.assertTrue(berry.components().has(net.minecraft.core.component.DataComponents.FOOD), "Plantable berries retain food");
+        h.assertTrue(block.getCloneItemStack(level, pos, level.getBlockState(pos), false, player).is(berry),
+                "Picking the bush returns its own berry");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        for (int age = 0; age <= SweetBerryBushBlock.MAX_AGE; age++) {
+            var state = level.getBlockState(pos);
+            h.assertValueEqual(state.getValue(SweetBerryBushBlock.AGE), age, "Age after planting or applying bonemeal");
+            var drops = Block.getDrops(state, level, pos, null);
+            h.assertTrue(drops.stream().allMatch(stack -> stack.is(berry)), "Breaking the bush only yields its own berry");
+            int count = drops.stream().mapToInt(ItemStack::getCount).sum();
+            var result = state.useWithoutItem(level, player, hit);
+            if (age < 2) {
+                h.assertTrue(count == 0 && !result.consumesAction(), "Immature bushes cannot yield berries");
+            } else {
+                h.assertTrue(count >= age - 1 && count <= age, "Breaking the bush yields the vanilla berry count");
+                h.assertTrue(result.consumesAction(), "The bush is ready to harvest");
+                h.assertValueEqual(level.getBlockState(pos).getValue(SweetBerryBushBlock.AGE), 1, "Age after harvest");
+                int harvested = dropped(h, pos, berry);
+                h.assertTrue(harvested >= age - 1 && harvested <= age, "Harvest yields the correct berry and count");
+                h.assertTrue(dropped(h, pos, Items.SWEET_BERRIES) == 0, "Harvest never yields vanilla sweet berries");
+                level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1)).forEach(ItemEntity::discard);
+                level.setBlockAndUpdate(pos, state);
+            }
+            if (age < SweetBerryBushBlock.MAX_AGE) {
+                block.performBonemeal(level, level.getRandom(), pos, state, BonemealSource.INTERACTION);
+            }
+        }
+        h.succeed();
+    }
+
+    private static void berryBushDamage(GameTestHelper h) {
+        var pos = h.absolutePos(POS);
+        var gentle = gentleBerries.block().get().defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3);
+        var thorny = thornyBerries.block().get().defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3);
+        var vanilla = Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3);
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        var motion = new Vec3(0.25, 0, 0);
+        Vec3 start = Vec3.atBottomCenterOf(pos);
+        player.setPos(start);
+        assertBushDamage(h, pos, gentle, player, false);
+        player.move(MoverType.SELF, motion);
+        h.assertTrue(Math.abs(player.getX() - start.x() - motion.x() * 0.8) < 0.00001,
+                "A player protected from damage still moves at vanilla bush speed");
+        assertBushDamage(h, pos, thorny, player, true);
+        assertBushDamage(h, pos, vanilla, h.makeMockPlayer(GameType.SURVIVAL), true);
+        var cow = h.spawn(EntityTypes.COW, POS);
+        assertBushDamage(h, pos, gentle, cow, false);
+        assertBushDamage(h, pos, thorny, cow, true);
+        var fox = h.spawn(EntityTypes.FOX, POS);
+        assertBushDamage(h, pos, thorny, fox, false);
+        var bee = h.spawn(EntityTypes.BEE, POS);
+        assertBushDamage(h, pos, thorny, bee, false);
+        h.succeed();
+    }
+
+    private static void assertBushDamage(GameTestHelper h, BlockPos pos,
+            net.minecraft.world.level.block.state.BlockState state, LivingEntity entity, boolean expected) {
+        float health = entity.getHealth();
+        entity.setOldPosAndRot(entity.position().subtract(0.25, 0, 0), entity.getYRot(), entity.getXRot());
+        state.entityInside(h.getLevel(), pos, entity, InsideBlockEffectApplier.NOOP, true);
+        h.assertTrue(expected ? entity.getHealth() == health - 1 : entity.getHealth() == health,
+                "Berry bush damage for " + entity.getType() + " in " + state);
     }
 
     private static void produceFortune(GameTestHelper h) {

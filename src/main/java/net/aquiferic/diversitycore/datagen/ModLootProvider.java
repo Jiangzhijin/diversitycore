@@ -2,22 +2,35 @@ package net.aquiferic.diversitycore.datagen;
 
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
-import net.aquiferic.diversitycore.api.registry.ContentRegistry;
-import net.aquiferic.diversitycore.api.registry.CropDefinition;
 import net.aquiferic.diversitycore.api.loot.CropLootContext;
 import net.aquiferic.diversitycore.api.loot.CropLootFactory;
 import net.aquiferic.diversitycore.api.loot.CropLootTables;
+import net.aquiferic.diversitycore.api.registry.BerryBushEntry;
+import net.aquiferic.diversitycore.api.registry.ContentRegistry;
+import net.aquiferic.diversitycore.api.registry.CropDefinition;
 import net.aquiferic.diversitycore.content.block.CropPlantBlock;
+import net.minecraft.advancements.predicates.StatePropertiesPredicate;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CaveVines;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
+import net.minecraft.world.level.storage.loot.functions.ApplyBonusCount;
+import net.minecraft.world.level.storage.loot.functions.ApplyExplosionDecay;
+import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.predicates.ExplosionCondition;
+import net.minecraft.world.level.storage.loot.predicates.LootPredicates;
+import net.minecraft.world.level.storage.loot.predicates.MatchBlock;
 import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 
 /** Generates basic loot tables with the current native codec. */
@@ -57,8 +70,77 @@ public final class ModLootProvider implements DataProvider {
                         definition.entry().seed(), definition.entry().produce(),
                         definition.loot().orElseGet(() -> CropLootTables.crop().build()));
             }
+            for (var definition : content.berryBushDefinitions()) {
+                var entry = definition.entry();
+                var bush = entry.block().get();
+                var breakKey = bush.getLootTable().orElseThrow().identifier();
+                var harvestKey = bush.harvestLootTable().identifier();
+                writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
+                        berryLoot(registries, entry, false), paths.json(breakKey)));
+                writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
+                        berryLoot(registries, entry, true), paths.json(harvestKey)));
+            }
+            for (var definition : content.vineDefinitions()) {
+                var entry = definition.entry();
+                var vine = entry.block().get();
+                var breaks = vineBreakLoot(registries, vine, entry.berry().get())
+                        .withPool(LootPool.lootPool().when(registries.lookupOrThrow(Registries.PREDICATE)
+                                .getOrThrow(LootPredicates.TOOL_CAN_SHEAR)).add(LootItem.lootTableItem(entry.item().get())));
+                writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
+                        breaks.build(), paths.json(vine.getLootTable().orElseThrow().identifier())));
+                writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
+                        vineHarvestLoot(entry.berry().get()), paths.json(vine.harvestLootTable().identifier())));
+            }
+            for (var definition : content.hangingVineDefinitions()) {
+                var entry = definition.entry();
+                var berry = entry.berry().get();
+                var head = entry.head().get();
+                for (var block : java.util.List.of(head, entry.body().get())) {
+                    writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
+                            vineBreakLoot(registries, block, berry).build(), paths.json(block.getLootTable().orElseThrow().identifier())));
+                }
+                writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
+                        vineHarvestLoot(berry), paths.json(head.harvestLootTable().identifier())));
+            }
             return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
         });
+    }
+
+    private static LootTable.Builder vineBreakLoot(HolderLookup.Provider registries, Block block, Item berry) {
+        return LootTable.lootTable().setParamSet(LootContextParamSets.BLOCK)
+                .withPool(LootPool.lootPool()
+                        .when(MatchBlock.blockMatches(registries.lookupOrThrow(Registries.BLOCK), block,
+                                StatePropertiesPredicate.Builder.properties().hasProperty(CaveVines.BERRIES, true)))
+                        .add(LootItem.lootTableItem(berry)));
+    }
+
+    private static LootTable vineHarvestLoot(Item berry) {
+        return LootTable.lootTable().setParamSet(LootContextParamSets.BLOCK_INTERACT)
+                .withPool(LootPool.lootPool().add(LootItem.lootTableItem(berry))).build();
+    }
+
+    private static LootTable berryLoot(HolderLookup.Provider registries, BerryBushEntry entry, boolean harvest) {
+        var table = LootTable.lootTable().setParamSet(
+                harvest ? LootContextParamSets.BLOCK_INTERACT : LootContextParamSets.BLOCK);
+        var blocks = registries.lookupOrThrow(Registries.BLOCK);
+        var bush = entry.block().get();
+        var berry = entry.berry().get();
+        for (int age = 2; age <= SweetBerryBushBlock.MAX_AGE; age++) {
+            var pool = LootPool.lootPool()
+                    .when(MatchBlock.blockMatches(blocks, bush,
+                            StatePropertiesPredicate.Builder.properties().hasProperty(SweetBerryBushBlock.AGE, age)))
+                    .add(LootItem.lootTableItem(berry))
+                    .apply(SetItemCountFunction.setCount(ContextIntProviders.between(age - 1, age)));
+            if (!harvest) {
+                pool.apply(ApplyBonusCount.addUniformBonusCount(
+                        registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FORTUNE)));
+            }
+            table.withPool(pool);
+        }
+        if (!harvest) {
+            table.apply(ApplyExplosionDecay.explosionDecay());
+        }
+        return table.build();
     }
 
     private void saveCrop(ArrayList<CompletableFuture<?>> writes, CachedOutput cache,

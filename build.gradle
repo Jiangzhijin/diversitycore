@@ -322,6 +322,15 @@ tasks.register('verifyCropResources') {
             }
         }
         assert json(assets + 'models/block/crop_single_stage0.json').parent == 'minecraft:block/crop'
+        def bushModels = json(assets + 'blockstates/gentle_bush.json').variants
+        assert bushModels.keySet() == (0..3).collect { "age=${it}" }.toSet()
+        (0..3).each { age ->
+            def model = json(assets + "models/block/gentle_bush_stage${age}.json")
+            assert model.parent == 'minecraft:block/cross'
+            assert model.textures.cross == "minecraft:block/sweet_berry_bush_stage${age}"
+        }
+        assert json(assets + 'models/item/gentle_berries.json').textures.layer0 == 'minecraft:item/sweet_berries'
+        assert json(assets + 'lang/en_us.json')['block.diversitycore_verification.gentle_bush'] == 'Gentle Berry Bush'
         assert json(assets + 'blockstates/vanilla_simple.json').variants.size() == 8
         assert json(assets + 'models/block/vanilla_simple_stage0.json').parent == 'minecraft:block/crop'
         assert json(assets + 'models/block/vanilla_cross_stage0.json').parent == 'minecraft:block/cross'

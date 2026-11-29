@@ -18,8 +18,10 @@ public final class CreativePowerBankScreen extends AbstractContainerScreen<Creat
         int x = leftPos;
         int y = topPos;
         GuiDrawing.drawNineSlice(graphics, GuiSprites.PANEL, x, y, imageWidth, imageHeight);
-        for (var slot : menu.slots) {
-            GuiDrawing.drawRegion(graphics, GuiSprites.SLOT, x + slot.x - 1, y + slot.y - 1);
-        }
+        var chargingSlot = menu.getSlot(0);
+        GuiDrawing.drawRegion(graphics, GuiSprites.SLOT, x + chargingSlot.x - 1, y + chargingSlot.y - 1);
+
+        var firstInventorySlot = menu.getSlot(1);
+        GuiDrawing.drawRegion(graphics, GuiSprites.PLAYER_INVENTORY, x + firstInventorySlot.x - 1, y + firstInventorySlot.y - 1);
     }
 }

@@ -40,6 +40,49 @@ public static final SimpleCropEntry GARLIC = CONTENT.crops().createSimple("garli
 元数据从 `CONTENT.simpleCropDefinitions()` 读取，现有模型、掉落、标签和语言 provider 已支持。
 下游项目发现声明语言时，也应遍历 `simpleCropDefinitions()` 中的 `names()`。
 
+## 浆果丛
+
+`createBerryBush(方块路径, 浆果物品路径)` 注册继承原版甜浆果丛的方块，以及用于种植它的浆果。可以在 `berry(...)` 中配置食物属性、名称和物品标签。
+
+```java
+public static final BerryBushEntry BLUEBERRY_BUSH = CONTENT.crops()
+    .createBerryBush("blueberry_bush", "blueberry")
+    .displayName("en_us", "Blueberry Bush")
+    .hurtsEntity(false)
+    .berry(item -> item.displayName("en_us", "Blueberry")
+        .properties(p -> p.food(new FoodProperties.Builder()
+            .nutrition(2).saturationModifier(0.5F).build())))
+    .register();
+```
+
+`hurtsEntity` 默认为 `true`，沿用原版伤害规则，包括狐狸和蜜蜂的免伤。设为 `false` 后，浆果丛对所有实体关闭伤害，并保留原版减速。`register()` 返回可通过 `block()` 和 `berry()` 访问的延迟引用。运行数据生成后，四阶段模型默认使用 `block/<方块路径>_stage0` 到 `block/<方块路径>_stage3` 的贴图，并生成该浆果的采摘与破坏掉落表。
+
+## 结果藤蔓
+
+```java
+public static final VineEntry CLIMBING_VINE = CONTENT.crops()
+    .createVine("climbing_vine", "climbing_berries")
+    .displayName("Climbing Vine")
+    .plantableOn("example:vine_supports")
+    .berry(item -> item.displayName("Climbing Berries"))
+    .register();
+
+public static final HangingVineEntry HANGING_VINE = CONTENT.crops()
+    .createHangingVine("hanging_vine", "hanging_berries")
+    .displayName("Hanging Vine")
+    .maxAge(8)
+    .lightMode(VineLightMode.ONLY_MATURE)
+    .berry(item -> item.displayName("Hanging Berries"))
+    .register();
+```
+
+- 贴面藤蔓可附着于多个面。藤蔓物品和浆果都可以种植，选取方块和剪刀掉落使用藤蔓物品。每个无果段在随机刻有 11% 的概率结果，也可用骨粉催果。采摘后可再次结果。打破结果段掉落浆果，用剪刀打破时还掉落藤蔓物品。
+- 悬垂藤蔓附着在方块底面并向下生长，浆果可用于种植。新长出的段从无果状态开始。每个无果的末端和茎段在随机刻独立以 11% 的概率结果，也可用骨粉催果。采摘后可再次结果。`maxAge()` 支持 0–25，默认 25。手动放置或续接的末端默认从 `age = 0` 开始，例如 `maxAge(8)` 允许新末端再自然延伸 8 格。剪短后恢复当前末端原有的年龄。达到上限或下方被挡住时，藤蔓仍可结果。
+- 悬垂藤蔓的 `lightMode()` 同时控制末端和茎段。默认 `NO` 始终为 0，`ONLY_MATURE` 在有果时发出 14 级光，`ALWAYS` 始终发出 14 级光。
+- `plantableOn()` 接受方块标签 ID 或 `TagKey<Block>`。指定后，外部支撑方块必须同时匹配标签和原版附着面规则。省略时按原版附着面规则处理。同种藤蔓仍可按原版规则相互支撑。
+- 悬垂藤蔓可用 `allowNonSturdySupport(BlockTags.LEAVES)` 允许从没有坚固附着面的树叶下方生长。指定了 `plantableOn()` 时，树叶仍须匹配种植标签。
+- `texture()` 指定方块的基础贴图，默认为 `block/<方块路径>`。贴面藤蔓使用基础贴图及 `_ripe`，藤蔓物品使用基础贴图。悬垂藤蔓的末端使用基础贴图及 `_ripe`，茎段使用 `_plant` 和 `_plant_ripe`。浆果默认使用 `item/<浆果路径>`，可在 `berry(...)` 中单独配置。
+
 ## 可配置作物
 
 ```java

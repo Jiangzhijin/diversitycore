@@ -61,5 +61,16 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
             tag(BlockTags.WASHED_AWAY_BY_FLUIDS).add(block);
             definition.tags().forEach(key -> tag(key).add(block));
         }
+        for (var definition : content.berryBushDefinitions()) {
+            var block = definition.entry().block().key();
+            tag(BlockTags.WASHED_AWAY_BY_FLUIDS).add(block);
+            tag(BlockTags.FOX_IMMUNE_TO).add(block);
+        }
+        for (var definition : content.vineDefinitions()) {
+            tag(BlockTags.CLIMBABLE).add(definition.entry().block().key());
+        }
+        for (var definition : content.hangingVineDefinitions()) {
+            tag(BlockTags.CLIMBABLE).add(definition.entry().head().key()).add(definition.entry().body().key());
+        }
     }
 }

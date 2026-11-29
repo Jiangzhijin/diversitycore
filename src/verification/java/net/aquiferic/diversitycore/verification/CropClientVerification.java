@@ -1,6 +1,15 @@
 package net.aquiferic.diversitycore.verification;
 
+import java.util.ArrayList;
+import java.util.stream.Stream;
 import net.aquiferic.diversitycore.datagen.*;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.CaveVines;
+import net.minecraft.world.level.block.VineBlock;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -128,6 +137,28 @@ public final class CropClientVerification {
                 if (quads.size() != expected || quads.stream().anyMatch(quad ->
                         quad.materialInfo().layer() != net.minecraft.client.renderer.chunk.ChunkSectionLayer.CUTOUT)) {
                     throw new AssertionError("Wrong simple crop geometry or layer: " + state);
+                }
+                checked++;
+            }
+        }
+        var content = CropVerification.content;
+        var vines = Stream.concat(content.vineDefinitions().stream().map(d -> d.entry().block().get()),
+                content.hangingVineDefinitions().stream().flatMap(d -> Stream.of(d.entry().head().get(), d.entry().body().get())));
+        for (var vine : vines.toList()) {
+            for (var state : vine.getStateDefinition().getPossibleStates()) {
+                var model = modelSet.get(state);
+                if (model == modelSet.missingModel()) throw new AssertionError("Missing vine model: " + state);
+                var parts = new ArrayList<BlockStateModelPart>();
+                model.collectParts(BlockAndTintGetter.EMPTY, BlockPos.ZERO, state, RandomSource.create(0), parts);
+                var quads = parts.stream().flatMap(part -> part.getQuads(null).stream()).toList();
+                long faces = vine instanceof VineBlock ? VineBlock.PROPERTY_BY_DIRECTION.values().stream()
+                        .filter(state::getValue).count() : 0;
+                long expected = vine instanceof VineBlock ? (faces == 0 ? 10 : faces * 2) : 4;
+                boolean ripe = state.getValue(CaveVines.BERRIES);
+                if (quads.size() != expected || quads.stream().anyMatch(quad ->
+                        quad.materialInfo().layer() != ChunkSectionLayer.CUTOUT
+                                || quad.materialInfo().sprite().contents().name().getPath().endsWith("_ripe") != ripe)) {
+                    throw new AssertionError("Wrong vine geometry, layer or fruit texture: " + state);
                 }
                 checked++;
             }

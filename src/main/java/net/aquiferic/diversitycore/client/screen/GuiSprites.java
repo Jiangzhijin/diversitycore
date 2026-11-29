@@ -13,6 +13,7 @@ public final class GuiSprites {
     public static final NineSlice PANEL = new NineSlice(new Region(0, 0, 12, 12), 4, 4, 4, 4);
     public static final Region SLOT = new Region(0, 16, 18, 18);
     public static final Region BIG_SLOT = new Region(18, 16, 26, 26);
+    public static final Region PLAYER_INVENTORY = new Region(0, 48, 162, 76);
 
 
     public record Region(int x, int y, int width, int height) {}

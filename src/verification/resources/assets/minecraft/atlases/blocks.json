@@ -1,0 +1,24 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:block/cave_vines",
+      "sprite": "diversitycore_verification:block/test_vine"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:block/cave_vines_lit",
+      "sprite": "diversitycore_verification:block/test_vine_ripe"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:block/cave_vines_plant",
+      "sprite": "diversitycore_verification:block/test_vine_plant"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:block/cave_vines_plant_lit",
+      "sprite": "diversitycore_verification:block/test_vine_plant_ripe"
+    }
+  ]
+}

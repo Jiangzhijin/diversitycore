@@ -8,10 +8,16 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import net.aquiferic.diversitycore.content.block.BerryBushBlock;
 import net.aquiferic.diversitycore.content.block.CropPlantBlock;
+import net.aquiferic.diversitycore.content.block.FruitingVineBlock;
+import net.aquiferic.diversitycore.content.block.HangingVineBodyBlock;
+import net.aquiferic.diversitycore.content.block.HangingVineHeadBlock;
 import net.aquiferic.diversitycore.content.block.SimpleCropPlantBlock;
 import net.aquiferic.diversitycore.content.block.WaterCropPlantBlock;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -37,6 +43,9 @@ public final class ContentRegistry {
     private final ContentTags tags = new ContentTags(this);
     private final List<CropDefinition> cropDefinitions = new ArrayList<>();
     private final List<SimpleCropDefinition> simpleCropDefinitions = new ArrayList<>();
+    private final List<BerryBushDefinition> berryBushDefinitions = new ArrayList<>();
+    private final List<VineDefinition> vineDefinitions = new ArrayList<>();
+    private final List<HangingVineDefinition> hangingVineDefinitions = new ArrayList<>();
     private final Set<String> itemNames = new HashSet<>();
     private final Set<String> blockNames = new HashSet<>();
     private final List<ItemDefinition> itemDefinitions = new ArrayList<>();
@@ -63,6 +72,9 @@ public final class ContentRegistry {
 
     public List<CropDefinition> cropDefinitions() { return List.copyOf(cropDefinitions); }
     public List<SimpleCropDefinition> simpleCropDefinitions() { return List.copyOf(simpleCropDefinitions); }
+    public List<BerryBushDefinition> berryBushDefinitions() { return List.copyOf(berryBushDefinitions); }
+    public List<VineDefinition> vineDefinitions() { return List.copyOf(vineDefinitions); }
+    public List<HangingVineDefinition> hangingVineDefinitions() { return List.copyOf(hangingVineDefinitions); }
 
     public String namespace() {
         return namespace;
@@ -181,6 +193,71 @@ public final class ContentRegistry {
         return builder.entry;
     }
 
+    BerryBushEntry addBerryBush(BerryBushBuilder builder) {
+        ensureOpen();
+        String path = builder.id.getPath();
+        checkAvailable(blockNames, path, "berry bush block");
+        checkAvailable(itemNames, builder.berryBuilder.id.getPath(), "berry item");
+        var harvest = ResourceKey.create(Registries.LOOT_TABLE, builder.id.withPrefix("harvest/"));
+        boolean hurtsEntity = builder.hurtsEntity;
+        var block = blockRegister.registerBlock(path, p -> new BerryBushBlock(p, hurtsEntity, harvest),
+                () -> BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH));
+        blockNames.add(path);
+        builder.entry = new BerryBushEntry(block, addItem(builder.berryBuilder));
+        berryBushDefinitions.add(new BerryBushDefinition(builder.entry, builder.texture, Map.copyOf(builder.names)));
+        return builder.entry;
+    }
+
+    VineEntry addVine(VineBuilder builder) {
+        ensureOpen();
+        String path = builder.id.getPath();
+        String berryPath = builder.berryBuilder.id.getPath();
+        checkAvailable(blockNames, path, "vine block");
+        checkAvailable(itemNames, path, "vine item");
+        checkAvailable(itemNames, berryPath, "vine berry");
+        if (path.equals(berryPath)) {
+            throw new IllegalArgumentException("A surface vine's planting items need distinct IDs: " + builder.id);
+        }
+
+        var harvest = ResourceKey.create(Registries.LOOT_TABLE, builder.id.withPrefix("harvest/"));
+        var support = builder.support;
+        var block = blockRegister.registerBlock(path, p -> new FruitingVineBlock(p, support, harvest),
+                () -> BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.VINE));
+        blockNames.add(path);
+        var itemBuilder = new ItemBuilder<Item>(this, builder.id, p -> new BlockItem(block.get(), p.useBlockDescriptionPrefix()));
+        var item = addItem(itemBuilder.texture(builder.texture));
+        builder.entry = new VineEntry(block, item, addItem(builder.berryBuilder));
+        vineDefinitions.add(new VineDefinition(builder.entry, builder.texture, Map.copyOf(builder.names)));
+        return builder.entry;
+    }
+
+    HangingVineEntry addHangingVine(HangingVineBuilder builder) {
+        ensureOpen();
+        String path = builder.id.getPath();
+        String bodyPath = path + "_plant";
+        checkAvailable(blockNames, path, "hanging vine head");
+        checkAvailable(blockNames, bodyPath, "hanging vine body");
+        checkAvailable(itemNames, builder.berryBuilder.id.getPath(), "hanging vine berry");
+
+        var harvest = ResourceKey.create(Registries.LOOT_TABLE, builder.id.withPrefix("harvest/"));
+        var support = builder.support;
+        int maxAge = builder.maxAge;
+        var lightMode = builder.lightMode;
+        var nonSturdySupport = builder.nonSturdySupport;
+        var head = blockRegister.registerBlock(path,
+                p -> new HangingVineHeadBlock(p, () -> builder.entry.body().get(), support, nonSturdySupport, harvest, maxAge),
+                () -> BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.CAVE_VINES)
+                        .lightLevel(lightMode::lightEmission));
+        var body = blockRegister.registerBlock(bodyPath, p -> new HangingVineBodyBlock(p, head),
+                () -> BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.CAVE_VINES_PLANT)
+                        .lightLevel(lightMode::lightEmission));
+        blockNames.add(path);
+        blockNames.add(bodyPath);
+        builder.entry = new HangingVineEntry(head, body, addItem(builder.berryBuilder));
+        hangingVineDefinitions.add(new HangingVineDefinition(builder.entry, builder.texture, Map.copyOf(builder.names)));
+        return builder.entry;
+    }
+
     /** Called after both registries are populated; also useful to validate declarations during datagen. */
     public void validateCropSeeds() {
         for (var definition : simpleCropDefinitions) {
@@ -210,6 +287,22 @@ public final class ContentRegistry {
         public SimpleCropBuilder createSimple(String path) {
             ensureOpen();
             return new SimpleCropBuilder(ContentRegistry.this, id(path));
+        }
+
+        /** Creates a bush and its plantable berry using paths in this registry's namespace. */
+        public BerryBushBuilder createBerryBush(String blockPath, String berryItemPath) {
+            ensureOpen();
+            return new BerryBushBuilder(ContentRegistry.this, id(blockPath), id(berryItemPath));
+        }
+
+        public VineBuilder createVine(String blockPath, String berryItemPath) {
+            ensureOpen();
+            return new VineBuilder(ContentRegistry.this, id(blockPath), id(berryItemPath));
+        }
+
+        public HangingVineBuilder createHangingVine(String blockPath, String berryItemPath) {
+            ensureOpen();
+            return new HangingVineBuilder(ContentRegistry.this, id(blockPath), id(berryItemPath));
         }
     }
 
@@ -249,6 +342,15 @@ public final class ContentRegistry {
 
     public record ItemDefinition(DeferredItem<? extends Item> holder, Identifier texture,
             ItemModelType model, Map<String, String> names, Set<TagKey<Item>> tags) {
+    }
+
+    public record BerryBushDefinition(BerryBushEntry entry, Identifier texture, Map<String, String> names) {
+    }
+
+    public record VineDefinition(VineEntry entry, Identifier texture, Map<String, String> names) {
+    }
+
+    public record HangingVineDefinition(HangingVineEntry entry, Identifier texture, Map<String, String> names) {
     }
 
     /** A null item indicates noItem; data generation produces an empty loot table for such blocks. */

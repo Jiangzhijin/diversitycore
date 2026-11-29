@@ -29,6 +29,9 @@ public final class ModDataGenerators {
         content.blockDefinitions().forEach(definition -> locales.addAll(definition.names().keySet()));
         content.cropDefinitions().forEach(definition -> locales.addAll(definition.names().keySet()));
         content.simpleCropDefinitions().forEach(definition -> locales.addAll(definition.names().keySet()));
+        content.berryBushDefinitions().forEach(definition -> locales.addAll(definition.names().keySet()));
+        content.vineDefinitions().forEach(definition -> locales.addAll(definition.names().keySet()));
+        content.hangingVineDefinitions().forEach(definition -> locales.addAll(definition.names().keySet()));
         content.validateCropSeeds();
         locales.forEach(locale -> event.addProvider(new ModLanguageProvider(output, content, locale,
                 translations.getOrDefault(locale, java.util.Map.of()))));

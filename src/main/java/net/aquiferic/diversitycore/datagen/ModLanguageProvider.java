@@ -46,5 +46,20 @@ public final class ModLanguageProvider extends LanguageProvider {
             String name = definition.names().get(locale);
             if (name != null) add(definition.entry().block().get(), name);
         }
+        for (var definition : content.berryBushDefinitions()) {
+            String name = definition.names().get(locale);
+            if (name != null) add(definition.entry().block().get(), name);
+        }
+        for (var definition : content.vineDefinitions()) {
+            String name = definition.names().get(locale);
+            if (name != null) add(definition.entry().block().get(), name);
+        }
+        for (var definition : content.hangingVineDefinitions()) {
+            String name = definition.names().get(locale);
+            if (name != null) {
+                add(definition.entry().head().get(), name);
+                add(definition.entry().body().get(), name);
+            }
+        }
     }
 }
