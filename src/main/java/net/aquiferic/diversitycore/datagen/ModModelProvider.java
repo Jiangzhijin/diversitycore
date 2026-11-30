@@ -4,15 +4,19 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import net.aquiferic.diversitycore.api.registry.CropTextureRatio;
 import net.aquiferic.diversitycore.api.registry.ContentRegistry;
 import net.aquiferic.diversitycore.api.registry.CropModelType;
 import net.aquiferic.diversitycore.api.registry.ItemModelType;
 import net.aquiferic.diversitycore.content.block.CropPlantBlock;
+import net.aquiferic.diversitycore.content.block.FruitLeavesBlock;
+import net.aquiferic.diversitycore.content.block.HangingVineCanopy;
 import net.minecraft.client.data.models.BlockModelGenerators;
 import net.minecraft.client.data.models.ItemModelGenerators;
 import net.minecraft.client.data.models.ModelProvider;
+import net.minecraft.client.data.models.MultiVariant;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.MultiPartGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
@@ -75,9 +79,41 @@ public final class ModModelProvider extends ModelProvider {
             surfaceVineModels(blocks, definition.entry().block().get(), definition.texture());
         }
         for (var definition : content.hangingVineDefinitions()) {
-            hangingVineModels(blocks, definition.entry().head().get(), definition.texture());
-            hangingVineModels(blocks, definition.entry().body().get(), definition.texture().withSuffix("_plant"));
+            var head = definition.entry().head().get();
+            Optional<CanopyModels> canopy = head.defaultBlockState().hasProperty(HangingVineCanopy.ATTACHED)
+                    ? Optional.of(createCanopyModels(blocks, head, definition.texture())) : Optional.empty();
+            hangingVineModels(blocks, head, definition.texture(), canopy);
+            hangingVineModels(blocks, definition.entry().body().get(), definition.texture().withSuffix("_plant"), canopy);
         }
+        for (var definition : content.fruitTreeDefinitions()) {
+            fruitTreeModels(blocks, definition);
+        }
+    }
+
+    private static void fruitTreeModels(BlockModelGenerators blocks, ContentRegistry.FruitTreeDefinition definition) {
+        var entry = definition.entry();
+        var sapling = entry.sapling().get();
+        var saplingTexture = new Material(definition.saplingTexture());
+        var saplingModel = ModelTemplates.CROSS.create(sapling, TextureMapping.cross(saplingTexture), blocks.modelOutput);
+        blocks.blockStateOutput.accept(BlockModelGenerators.createSimpleBlock(sapling,
+                BlockModelGenerators.plainVariant(saplingModel)));
+        var saplingItem = entry.saplingItem().get();
+        var itemModel = ModelTemplates.FLAT_ITEM.create(ModelLocationUtils.getModelLocation(saplingItem),
+                TextureMapping.layer0(saplingTexture), blocks.modelOutput);
+        blocks.registerSimpleItemModel(saplingItem, itemModel);
+
+        var leaves = entry.fruitLeaves().get();
+        var multipart = MultiPartGenerator.multiPart(leaves)
+                .with(BlockModelGenerators.plainVariant(ModelLocationUtils.getModelLocation(definition.leaves())));
+        for (int age : FruitLeavesBlock.AGE.getPossibleValues()) {
+            String suffix = "_stage" + age;
+            var model = ModelLocationUtils.getModelLocation(leaves, suffix);
+            var overlay = definition.overlay().withSuffix(suffix);
+            blocks.modelOutput.accept(model, () -> coreTemplateModel("fruit_leaves_overlay", "overlay", overlay));
+            multipart.with(BlockModelGenerators.condition().term(FruitLeavesBlock.AGE, age),
+                    BlockModelGenerators.plainVariant(model));
+        }
+        blocks.blockStateOutput.accept(multipart);
     }
 
     private static void surfaceVineModels(BlockModelGenerators blocks, Block block, Identifier texture) {
@@ -119,16 +155,54 @@ public final class ModModelProvider extends ModelProvider {
         return model;
     }
 
-    private static void hangingVineModels(BlockModelGenerators blocks, Block block, Identifier texture) {
-        blocks.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(CaveVines.BERRIES).generate(ripe -> {
-                    String suffix = ripe ? "_ripe" : "";
-                    var model = ModelLocationUtils.getModelLocation(block, suffix);
-                    return BlockModelGenerators.plainVariant(ModelTemplates.CROSS.create(model,
-                            TextureMapping.cross(new Material(texture.withSuffix(suffix))), blocks.modelOutput));
-                })));
+    private static void hangingVineModels(BlockModelGenerators blocks, Block block, Identifier texture, Optional<CanopyModels> canopy) {
+        if (canopy.isEmpty()) {
+            blocks.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
+                    .with(PropertyDispatch.initial(CaveVines.BERRIES).generate(ripe ->
+                            hangingVineSegment(blocks, block, texture, ripe))));
+            return;
+        }
+
+        var models = canopy.get();
+        var multipart = MultiPartGenerator.multiPart(block);
+        for (boolean ripe : new boolean[] {false, true}) {
+            multipart.with(BlockModelGenerators.condition().term(CaveVines.BERRIES, ripe),
+                    hangingVineSegment(blocks, block, texture, ripe));
+        }
+        for (var axis : List.of(HangingVineCanopy.X, HangingVineCanopy.Z)) {
+            var attached = BlockModelGenerators.condition().term(HangingVineCanopy.ATTACHED, axis);
+            var foliage = axis == HangingVineCanopy.X ? models.foliage() : models.foliage().with(BlockModelGenerators.Y_ROT_90);
+            multipart.with(attached, models.tip());
+            multipart.with(attached, foliage);
+        }
+        blocks.blockStateOutput.accept(multipart);
     }
 
+    private static MultiVariant hangingVineSegment(BlockModelGenerators blocks, Block block, Identifier texture, boolean ripe) {
+        String suffix = ripe ? "_ripe" : "";
+        var model = ModelLocationUtils.getModelLocation(block, suffix);
+        return BlockModelGenerators.plainVariant(ModelTemplates.CROSS.create(model,
+                TextureMapping.cross(new Material(texture.withSuffix(suffix))), blocks.modelOutput));
+    }
+
+    private static CanopyModels createCanopyModels(BlockModelGenerators blocks, Block head, Identifier texture) {
+        var tip = ModelLocationUtils.getModelLocation(head, "_trellis_tip");
+        var foliage = ModelLocationUtils.getModelLocation(head, "_trellis_canopy");
+        blocks.modelOutput.accept(tip, () -> coreTemplateModel("hanging_vine_trellis_tip", "tip", texture));
+        blocks.modelOutput.accept(foliage, () -> coreTemplateModel("hanging_vine_trellis_canopy", "body", texture.withSuffix("_plant")));
+        return new CanopyModels(BlockModelGenerators.plainVariant(tip), BlockModelGenerators.plainVariant(foliage));
+    }
+
+    private static JsonObject coreTemplateModel(String parent, String slot, Identifier texture) {
+        var model = new JsonObject();
+        model.addProperty("parent", "diversitycore:block/" + parent);
+        var textures = new JsonObject();
+        textures.addProperty(slot, texture.toString());
+        model.add("textures", textures);
+        return model;
+    }
+
+    private record CanopyModels(MultiVariant tip, MultiVariant foliage) {}
     private static void cropModels(BlockModelGenerators blocks, CropPlantBlock block, List<Identifier> textures, CropModelType type, CropTextureRatio ratio) {
         cropModels(blocks, block, block.ageProperty(), textures, type, ratio);
     }

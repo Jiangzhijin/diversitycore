@@ -162,6 +162,7 @@ public final class CropVerification {
         TESTS.put("berry_bush_lifecycle", CropVerification::berryBushLifecycle);
         TESTS.put("berry_bush_damage", CropVerification::berryBushDamage);
         VineVerification.register(registry, TESTS);
+        FruitTreeVerification.register(registry, TESTS);
         TESTS.put("crop_shapes", CropVerification::shapes);
         TESTS.put("crop_tall_growth", CropVerification::tallGrowth);
         TESTS.put("crop_water", CropVerification::water);
@@ -319,7 +320,9 @@ public final class CropVerification {
     private static void registerTests(RegisterGameTestsEvent event) {
         var environment = event.registerEnvironment(Identifier.fromNamespaceAndPath(MODID, "crops"));
         var data = new TestData<>(environment, Identifier.fromNamespaceAndPath(MODID, "empty"), 100, 0, true);
-        FUNCTIONS.getEntries().forEach(key -> event.registerTest(key.getId(), new FunctionGameTestInstance(key.key(), data)));
+        var treeData = new TestData<>(environment, Identifier.fromNamespaceAndPath(MODID, "empty_orchard"), 100, 0, true);
+        FUNCTIONS.getEntries().forEach(key -> event.registerTest(key.getId(), new FunctionGameTestInstance(key.key(),
+                key.getId().getPath().equals("fruit_tree_sapling") ? treeData : data)));
     }
 
     private static BlockPos place(GameTestHelper helper, CropEntry crop, int age) {

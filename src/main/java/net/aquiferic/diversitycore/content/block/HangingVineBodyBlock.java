@@ -2,6 +2,7 @@ package net.aquiferic.diversitycore.content.block;
 
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.CaveVinesPlantBlock;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
@@ -16,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
 
-public final class HangingVineBodyBlock extends CaveVinesPlantBlock {
+public class HangingVineBodyBlock extends CaveVinesPlantBlock {
     private final Supplier<HangingVineHeadBlock> head;
 
     public HangingVineBodyBlock(Properties properties, Supplier<HangingVineHeadBlock> head) {
@@ -53,6 +55,27 @@ public final class HangingVineBodyBlock extends CaveVinesPlantBlock {
     }
 
     @Override
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+            Direction direction, BlockPos neighbourPos, BlockState neighbour, RandomSource random) {
+        var updated = super.updateShape(state, level, ticks, pos, direction, neighbourPos, neighbour, random);
+        return HangingVineCanopy.update(updated, getHeadBlock().trellisSupports(), level, pos);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (level instanceof ServerLevel server && HangingVineCanopy.update(state, getHeadBlock().trellisSupports(), level, pos) != state) {
+            server.scheduleTick(pos, this, 1);
+        }
+    }
+
+    @Override
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        super.tick(state, level, pos, random);
+        HangingVineCanopy.refresh(level, pos, this, getHeadBlock().trellisSupports());
+    }
+
+    @Override
     protected boolean isRandomlyTicking(BlockState state) {
         return !state.getValue(BERRIES);
     }
@@ -70,5 +93,17 @@ public final class HangingVineBodyBlock extends CaveVinesPlantBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         return VineFruit.pick(state, level, pos, player, getHeadBlock().harvestLootTable());
+    }
+
+    public static final class WithCanopy extends HangingVineBodyBlock {
+        public WithCanopy(Properties properties, Supplier<HangingVineHeadBlock> head) {
+            super(properties, head);
+        }
+
+        @Override
+        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+            super.createBlockStateDefinition(builder);
+            builder.add(HangingVineCanopy.ATTACHED);
+        }
     }
 }

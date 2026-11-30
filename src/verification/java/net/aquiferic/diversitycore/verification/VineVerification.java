@@ -8,6 +8,8 @@ import net.aquiferic.diversitycore.api.registry.ContentRegistry;
 import net.aquiferic.diversitycore.api.registry.HangingVineEntry;
 import net.aquiferic.diversitycore.api.registry.VineEntry;
 import net.aquiferic.diversitycore.api.registry.VineLightMode;
+import net.aquiferic.diversitycore.content.block.HangingVineCanopy;
+import net.aquiferic.diversitycore.util.QS;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -27,6 +29,7 @@ import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -34,18 +37,21 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.block.CropGrowEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 
 final class VineVerification {
     private static final String SUPPORTS = "diversitycore_verification:vine_supports";
+    private static final String TRELLISES = "diversitycore_verification:vine_trellises";
     private static final String VINE_TEXTURE = "diversitycore_verification:block/test_vine";
     private static final BlockPos POS = new BlockPos(2, 4, 2);
     private static VineEntry surface, surfaceDefault;
-    private static HangingVineEntry hanging, capped, dark;
+    private static HangingVineEntry hanging, capped, dark, naturalOnly;
 
     private VineVerification() {}
 
     static void register(ContentRegistry registry, Map<String, Consumer<GameTestHelper>> tests) {
-        registry.tags().block(SUPPORTS).add("minecraft:stone", "minecraft:glass_pane", "minecraft:oak_leaves");
+        registry.tags().block(SUPPORTS).add("minecraft:stone", "minecraft:glass_pane", "minecraft:oak_leaves", "minecraft:furnace");
+        registry.tags().block(TRELLISES).add("minecraft:furnace");
         surface = registry.crops().createVine("fruiting_vine", "vine_berries")
                 .plantableOn(SUPPORTS).displayName("Fruiting Vine").texture(VINE_TEXTURE)
                 .berry(item -> item.displayName("Vine Berries").texture("minecraft:item/glow_berries")).register();
@@ -54,6 +60,7 @@ final class VineVerification {
                 .berry(item -> item.texture("minecraft:item/glow_berries")).register();
         hanging = registry.crops().createHangingVine("hanging_vine", "hanging_berries")
                 .plantableOn(SUPPORTS).allowNonSturdySupport(BlockTags.LEAVES).maxAge(2).lightMode(VineLightMode.ONLY_MATURE)
+                .trellisCanopy(QS.blt(TRELLISES))
                 .displayName("Hanging Vine").texture(VINE_TEXTURE)
                 .berry(item -> item.texture("minecraft:item/glow_berries")).register();
         capped = registry.crops().createHangingVine("stopped_vine", "stopped_berries")
@@ -62,10 +69,15 @@ final class VineVerification {
         dark = registry.crops().createHangingVine("dark_vine", "dark_berries")
                 .texture(VINE_TEXTURE)
                 .berry(item -> item.texture("minecraft:item/glow_berries")).register();
+        naturalOnly = registry.crops().createHangingVine("natural_only_vine", "natural_only_berries")
+                .allowManualExtension(false).maxAge(2).texture(VINE_TEXTURE)
+                .berry(item -> item.texture("minecraft:item/glow_berries")).register();
         tests.put("vine_surface_berries", VineVerification::surfaceBerries);
         tests.put("vine_surface_support_and_spread", VineVerification::surfaceSupportAndSpread);
         tests.put("vine_hanging_support", VineVerification::hangingSupport);
         tests.put("vine_hanging_age", VineVerification::hangingAge);
+        tests.put("vine_hanging_no_manual_extension", VineVerification::hangingNoManualExtension);
+        tests.put("vine_hanging_canopy", VineVerification::hangingCanopy);
         tests.put("vine_hanging_fruiting", VineVerification::hangingFruiting);
         tests.put("vine_hanging_light", VineVerification::hangingLight);
     }
@@ -252,6 +264,79 @@ final class VineVerification {
         h.assertTrue(ripeBody.getValue(CaveVines.BERRIES) && !ripeBody.isRandomlyTicking()
                 && ripeBody.getValue(age) == 2, "The body fruits again independently and keeps its age");
         h.succeed();
+    }
+
+    private static void hangingNoManualExtension(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(POS);
+        var below = pos.below();
+        var player = h.makeMockServerPlayer(GameType.SURVIVAL);
+        var berry = naturalOnly.berry().get();
+        var head = naturalOnly.head().get();
+        var body = naturalOnly.body().get();
+        level.setBlockAndUpdate(pos.above(), Blocks.STONE.defaultBlockState());
+        use(player, berry, pos.above(), Direction.DOWN);
+        h.assertTrue(level.getBlockState(pos).is(head) && player.getMainHandItem().getCount() == 1,
+                "First planting succeeds with manual extension disabled");
+
+        use(player, berry, pos, Direction.DOWN);
+        h.assertTrue(level.getBlockState(below).isAir() && player.getMainHandItem().getCount() == 2,
+                "Planting below a tip is rejected without consuming a berry");
+        withForcedGrowth(below, () -> level.getBlockState(pos).randomTick(level, pos, RandomSource.create(0)));
+        h.assertTrue(level.getBlockState(pos).is(body) && level.getBlockState(below).is(head),
+                "Natural growth still extends the vine");
+
+        level.setBlock(below, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        h.assertTrue(level.getBlockState(pos).is(body), "The shortened body is kept for the placement check");
+        use(player, berry, pos, Direction.DOWN);
+        h.assertTrue(level.getBlockState(below).isAir() && player.getMainHandItem().getCount() == 2,
+                "Planting below an existing body is also rejected");
+
+        level.setBlockAndUpdate(below, head.defaultBlockState());
+        level.removeBlock(pos, false);
+        use(player, berry, pos.above(), Direction.DOWN);
+        h.assertTrue(level.getBlockState(pos).isAir() && level.getBlockState(below).is(head)
+                && player.getMainHandItem().getCount() == 2, "Planting above an existing vine is rejected");
+
+        level.setBlockAndUpdate(below, hanging.head().get().defaultBlockState());
+        use(player, berry, pos.above(), Direction.DOWN);
+        h.assertTrue(level.getBlockState(pos).is(head) && player.getMainHandItem().getCount() == 1,
+                "A different vine below does not prevent planting");
+        h.succeed();
+    }
+
+    private static void hangingCanopy(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(POS);
+        var support = pos.above();
+        var attached = HangingVineCanopy.ATTACHED;
+        var facing = BlockStateProperties.HORIZONTAL_FACING;
+        var furnace = Blocks.FURNACE.defaultBlockState();
+        var player = h.makeMockServerPlayer(GameType.SURVIVAL);
+        level.setBlockAndUpdate(support, furnace.setValue(facing, Direction.NORTH));
+        use(player, hanging.berry().get(), support, Direction.DOWN);
+        h.assertValueEqual(level.getBlockState(pos).getValue(attached), HangingVineCanopy.X, "North-facing trellis uses the X axis");
+        level.setBlockAndUpdate(support, furnace.setValue(facing, Direction.EAST));
+        h.assertValueEqual(level.getBlockState(pos).getValue(attached), HangingVineCanopy.Z, "Rotating the support updates the canopy");
+
+        withForcedGrowth(pos.below(), () -> level.getBlockState(pos).randomTick(level, pos, RandomSource.create(0)));
+        h.assertTrue(level.getBlockState(pos).is(hanging.body().get())
+                && level.getBlockState(pos).getValue(attached) == HangingVineCanopy.Z, "The body directly beneath the trellis keeps the canopy");
+        h.assertValueEqual(level.getBlockState(pos.below()).getValue(attached), HangingVineCanopy.NONE, "The lower tip has no canopy");
+        level.removeBlock(pos.below(), false);
+        h.assertTrue(level.getBlockState(pos).is(hanging.head().get())
+                && level.getBlockState(pos).getValue(attached) == HangingVineCanopy.Z, "Restoring the tip keeps the canopy");
+
+        level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+        h.assertValueEqual(level.getBlockState(pos).getValue(attached), HangingVineCanopy.NONE, "Ordinary supports have no canopy");
+        level.setBlockAndUpdate(support, furnace.setValue(facing, Direction.SOUTH));
+        level.setBlock(pos, level.getBlockState(pos).setValue(attached, HangingVineCanopy.NONE),
+                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        NeoForge.EVENT_BUS.post(new ChunkEvent.Load(level.getChunkAt(pos), false));
+        h.runAfterDelay(3, () -> {
+            h.assertValueEqual(level.getBlockState(pos).getValue(attached), HangingVineCanopy.X, "Chunk load refreshes saved vines");
+            h.succeed();
+        });
     }
 
     @SuppressWarnings("deprecation")

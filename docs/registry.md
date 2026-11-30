@@ -132,6 +132,18 @@ CONTENT.tags().block("your_mod:machine_bases").add("minecraft:iron_block");
 
 `item()` 和 `block()` 也接受对应注册表的 `TagKey`。`addOptional()` 适用于可选依赖，
 目标内容不存在时游戏会跳过该条目。两种方法均可一次传入多个 ID，只写入指定的标签。
+
+使用 `addTag()` 或 `addOptionalTag()` 可以让一个标签包含同一注册表中其他标签的成员。
+两种方法都接受完整的标签 ID 或对应的 `TagKey`。生成的 JSON 会以 `#namespace:path` 引用子标签。
+如果子标签可能不存在，可以用 `addOptionalTag()`，让游戏在加载时跳过缺失的引用。
+
+```java
+CONTENT.tags().item("your_mod:wood")
+    .addTag("minecraft:logs")
+    .addOptionalTag("other_mod:logs");
+CONTENT.tags().block("your_mod:wood").addTag(BlockTags.LOGS);
+```
+
 现有的 `ModItemTagsProvider` 和 `ModBlockTagsProvider` 会在 `runData` 时输出这些声明。
 
 ## 自定义物品和方块类型

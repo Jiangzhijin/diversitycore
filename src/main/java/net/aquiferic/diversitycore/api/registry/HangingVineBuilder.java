@@ -12,8 +12,10 @@ import org.jspecify.annotations.Nullable;
 public final class HangingVineBuilder extends AbstractVineBuilder<HangingVineBuilder> {
     HangingVineEntry entry;
     int maxAge = GrowingPlantHeadBlock.MAX_AGE;
+    boolean allowManualExtension = true;
     VineLightMode lightMode = VineLightMode.NO;
     @Nullable TagKey<Block> nonSturdySupport;
+    @Nullable TagKey<Block> trellisSupports;
 
     HangingVineBuilder(ContentRegistry registry, Identifier id, Identifier berryId) {
         super(registry, id, berryId, true);
@@ -39,6 +41,13 @@ public final class HangingVineBuilder extends AbstractVineBuilder<HangingVineBui
         return this;
     }
 
+    /** Allows players to add segments to an existing vine. Defaults to true. */
+    public HangingVineBuilder allowManualExtension(boolean allow) {
+        ensureMutable();
+        allowManualExtension = allow;
+        return this;
+    }
+
     /** Sets the light emission of both vine parts. Defaults to NO. */
     public HangingVineBuilder lightMode(VineLightMode mode) {
         ensureMutable();
@@ -50,6 +59,13 @@ public final class HangingVineBuilder extends AbstractVineBuilder<HangingVineBui
     public HangingVineBuilder allowNonSturdySupport(TagKey<Block> tag) {
         ensureMutable();
         nonSturdySupport = QS.blt(tag);
+        return this;
+    }
+
+    /** Renders a canopy on the tagged support directly above this vine. */
+    public HangingVineBuilder trellisCanopy(TagKey<Block> supports) {
+        ensureMutable();
+        trellisSupports = QS.blt(supports);
         return this;
     }
 

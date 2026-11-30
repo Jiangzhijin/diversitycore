@@ -254,9 +254,11 @@ tasks.register('verifyContentApi') {
         verifyTag('c', 'block', 'verification/shared', ['diversitycore_verification:cube'])
         verifyTag('c', 'item', 'verification', ['diversitycore_verification:custom_item'])
         verifyTag('c', 'item', 'verification/direct',
-                ['minecraft:stick', [id: 'absent_mod:external_item', required: false]])
+                ['minecraft:stick', [id: 'absent_mod:external_item', required: false],
+                 '#minecraft:logs', [id: '#minecraft:stick', required: false], '#diversitycore_verification:item_only'])
         verifyTag('c', 'block', 'verification/direct',
-                ['minecraft:stone', [id: 'absent_mod:external_block', required: false]])
+                ['minecraft:stone', [id: 'absent_mod:external_block', required: false],
+                 '#minecraft:logs', [id: '#absent_mod:external_blocks', required: false]])
         assert !new File(dataDirectory, 'diversitycore_verification/tags/block/item_only.json').exists()
         assert !new File(dataDirectory, 'diversitycore_verification/tags/item/block_only.json').exists()
     }
@@ -363,6 +365,15 @@ tasks.register('verifyCropResources') {
         assert !new File(fixtureRoot, assets + 'items/crop_rice_seeds.json').exists()
         assert !new File(fixtureRoot, assets + 'items/crop_external_seed.json').exists()
         assert !new File(fixtureRoot, 'assets/minecraft/items/wheat.json').exists()
+        def fruitLeaves = json(assets + 'blockstates/orchard_apple_fruit_leaves.json').multipart
+        assert !new File(fixtureRoot, assets + 'items/orchard_apple.json').exists()
+        assert fruitLeaves[0].apply.model == 'minecraft:block/oak_leaves'
+        assert fruitLeaves.drop(1)*.when*.age == ['0', '1', '2', '3']
+        (0..3).each { age ->
+            def model = json(assets + "models/block/orchard_apple_fruit_leaves_stage${age}.json")
+            assert model.parent == 'diversitycore:block/fruit_leaves_overlay'
+            assert model.textures.overlay == "diversitycore_verification:block/overlay/orchard_apple_stage${age}"
+        }
     }
 }
 

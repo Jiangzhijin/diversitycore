@@ -1,0 +1,20 @@
+{
+  "ambientocclusion": false,
+  "textures": {"particle":"#tip"},
+  "elements": [
+    {
+      "from": [0.8,16,8],
+      "to": [15.2,26,8],
+      "rotation": {"origin":[8,24,8],"axis":"y","angle":45,"rescale":true},
+      "shade_direction_override": "up",
+      "faces": {"north":{"uv":[0,6,16,16],"texture":"#tip","rotation":180},"south":{"uv":[0,6,16,16],"texture":"#tip","rotation":180}}
+    },
+    {
+      "from": [8,16,0.8],
+      "to": [8,26,15.2],
+      "rotation": {"origin":[8,24,8],"axis":"y","angle":45,"rescale":true},
+      "shade_direction_override": "up",
+      "faces": {"west":{"uv":[0,6,16,16],"texture":"#tip","rotation":180},"east":{"uv":[0,6,16,16],"texture":"#tip","rotation":180}}
+    }
+  ]
+}

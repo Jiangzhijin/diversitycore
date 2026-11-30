@@ -6,9 +6,12 @@ import net.aquiferic.diversitycore.api.registry.ItemModelType;
 import net.aquiferic.diversitycore.datagen.ModLootProvider;
 import net.aquiferic.diversitycore.datagen.ModItemTagsProvider;
 import net.aquiferic.diversitycore.datagen.ModBlockTagsProvider;
+import net.aquiferic.diversitycore.datagen.ModFruitTreeProvider;
 import net.aquiferic.diversitycore.util.QS;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -33,6 +36,7 @@ public final class ContentRegistryVerification {
         itemTagVarargsExpandImmediateParents();
         invalidTagsFailEarly();
         noItemRejectsItemTags();
+        fruitTreeContracts();
         quickTagConversionsAreTyped();
         registered.items().create("custom_item", properties -> {
             factoryCalls.incrementAndGet();
@@ -52,14 +56,21 @@ public final class ContentRegistryVerification {
         registered.blocks().create("hidden").noItem().tag("diversitycore_verification:block_only").register();
         var itemTag = registered.tags().item("c:verification/direct");
         itemTag.addOptional("minecraft:stick", "absent_mod:external_item")
-            .add("minecraft:stick").addOptional("minecraft:stick", "absent_mod:external_item");
+            .add("minecraft:stick").addOptional("minecraft:stick", "absent_mod:external_item")
+            .addOptionalTag("minecraft:logs", "minecraft:stick")
+            .addTag(ItemTags.LOGS)
+            .addOptionalTag(ItemTags.LOGS)
+            .addTag("diversitycore_verification:item_only");
         registered.tags().block("c:verification/direct")
-            .add("minecraft:stone").addOptional("absent_mod:external_block");
+            .add("minecraft:stone").addOptional("absent_mod:external_block")
+            .addTag(BlockTags.LOGS)
+            .addOptionalTag("absent_mod:external_blocks");
         CropVerification.register(bus, registered);
         RecipeVerification.register(bus, registered);
         var unfinished = registered.items().create("late");
         registered.register(bus);
         expect(IllegalStateException.class, () -> itemTag.add("minecraft:apple"));
+        expect(IllegalStateException.class, () -> itemTag.addTag(ItemTags.LOGS));
         expect(IllegalStateException.class, () -> registered.items().create("late"));
         expect(IllegalStateException.class, unfinished::register);
         expect(IllegalStateException.class, () -> registered.register(bus));
@@ -86,7 +97,42 @@ public final class ContentRegistryVerification {
         event.addProvider(new ModLootProvider(event.getGenerator().getPackOutput(), registered, event.getReloadableLookupProvider()));
         event.addProvider(new ModItemTagsProvider(event.getGenerator().getPackOutput(), registered, event.getWorldLookupProvider()));
         event.addProvider(new ModBlockTagsProvider(event.getGenerator().getPackOutput(), registered, event.getWorldLookupProvider()));
-        System.out.println("Content API verification passed (10 scenarios, dedicated server)");
+        event.addProvider(new ModFruitTreeProvider(event.getGenerator().getPackOutput(), registered, event.getWorldLookupProvider()));
+        System.out.println("Content API verification passed (dedicated server)");
+    }
+
+    private static void fruitTreeContracts() {
+        var content = new ContentRegistry("fruit_tree_contracts");
+        var tree = content.crops().createFruitTree("apple");
+        expect(IllegalArgumentException.class, tree::register);
+        expect(IllegalArgumentException.class, () -> tree.leaves(net.minecraft.world.level.block.Blocks.DIRT));
+        expect(IllegalArgumentException.class, () -> tree.overlay("fruit_tree_contracts:block/apple"));
+        tree.trunk(net.minecraft.world.level.block.Blocks.OAK_LOG).leaves(net.minecraft.world.level.block.Blocks.OAK_LEAVES)
+                .overlay("fruit_tree_contracts:block/overlay/apple");
+        content.blocks().create("apple_fruit_leaves").noItem().register();
+        expect(IllegalArgumentException.class, tree::register);
+        require(content.fruitTreeDefinitions().isEmpty() && content.creativeItems().isEmpty(),
+                "A collided fruit tree does not reserve or register any of its items");
+        var result = content.crops().createFruitTree("pear")
+                .trunk(net.minecraft.world.level.block.Blocks.OAK_LOG).leaves(net.minecraft.world.level.block.Blocks.OAK_LEAVES)
+                .overlay("fruit_tree_contracts:block/overlay/custom_pear").register();
+        require(content.fruitTreeDefinitions().getFirst().overlay().equals(Identifier.parse("fruit_tree_contracts:block/overlay/custom_pear")),
+                "An explicit fruit overlay overrides the default");
+        require(!result.sapling().isBound() && !result.fruitLeaves().isBound() && content.creativeItems().size() == 2,
+                "A fruit tree defers its blocks and contributes two creative items");
+        var fruitReference = content.crops().createFruitTree("pear")
+                .fruit(() -> net.minecraft.world.item.Items.APPLE);
+        expect(IllegalStateException.class, () -> fruitReference.fruit(item -> item.displayName("Pear")));
+        var configured = content.crops().createFruitTree("cherry").fruit(item -> item.displayName("Cherry"));
+        expect(IllegalStateException.class, () -> configured.fruit(() -> net.minecraft.world.item.Items.APPLE));
+
+        var existing = new ContentRegistry("existing_tree_fruit");
+        var apple = existing.items().create("apple").register();
+        var appleTree = existing.crops().createFruitTree("apple")
+                .trunk(net.minecraft.world.level.block.Blocks.OAK_LOG).leaves(net.minecraft.world.level.block.Blocks.OAK_LEAVES)
+                .fruit(apple).register();
+        require(appleTree.fruit() == apple && existing.creativeItems().size() == 2,
+                "Reusing a fruit skips item registration and allows the fruit to share the tree's ID");
     }
 
     private static void declarationsStayDeferred() {
@@ -206,6 +252,10 @@ public final class ContentRegistryVerification {
         }
         var itemTag = TagKey.create(Registries.ITEM, Identifier.parse("tag_validation:valid"));
         var blockTag = TagKey.create(Registries.BLOCK, Identifier.parse("tag_validation:valid"));
+        var members = content.tags().item(itemTag);
+        expect(IllegalArgumentException.class, () -> members.addTag((TagKey) blockTag));
+        expect(IllegalArgumentException.class, () -> members.addOptionalTag("minecraft:logs", "#minecraft:logs"));
+        require(content.tags().itemEntries().isEmpty(), "Failed tag references must not add any entries");
         expect(IllegalArgumentException.class, () -> content.items().create("item").tag((TagKey<Item>) null));
         expect(IllegalArgumentException.class, () -> content.blocks().create("block").tag((TagKey<Block>) null));
         expect(IllegalArgumentException.class, () -> content.blocks().create("block").tagItem((TagKey<Item>) null));

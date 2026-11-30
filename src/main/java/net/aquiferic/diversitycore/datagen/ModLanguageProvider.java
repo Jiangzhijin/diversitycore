@@ -61,5 +61,9 @@ public final class ModLanguageProvider extends LanguageProvider {
                 add(definition.entry().body().get(), name);
             }
         }
+        for (var definition : content.fruitTreeDefinitions()) {
+            String name = definition.names().get(locale);
+            if (name != null) add(definition.entry().sapling().get(), name);
+        }
     }
 }

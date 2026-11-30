@@ -102,6 +102,16 @@ public final class ModLootProvider implements DataProvider {
                 writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
                         vineHarvestLoot(berry), paths.json(head.harvestLootTable().identifier())));
             }
+            for (var definition : content.fruitTreeDefinitions()) {
+                var entry = definition.entry();
+                var sapling = entry.sapling().get();
+                var table = LootTable.lootTable().setParamSet(LootContextParamSets.BLOCK)
+                        .withPool(LootPool.lootPool().setRolls(ContextIntProviders.exactly(1))
+                                .add(LootItem.lootTableItem(entry.saplingItem().get()))
+                                .when(ExplosionCondition.survivesExplosion()));
+                writes.add(DataProvider.saveStable(cache, registries, LootTable.DIRECT_CODEC,
+                        table.build(), paths.json(sapling.getLootTable().orElseThrow().identifier())));
+            }
             return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
         });
     }

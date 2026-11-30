@@ -3,9 +3,13 @@ package net.aquiferic.diversitycore.client;
 import net.aquiferic.diversitycore.DiversityCore;
 import net.aquiferic.diversitycore.api.tooltip.TooltipEvents;
 import net.aquiferic.diversitycore.client.screen.CreativePowerBankScreen;
+import net.aquiferic.diversitycore.content.block.FruitLeavesBlock;
 import net.aquiferic.diversitycore.registry.ModMenus;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -15,10 +19,19 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class DiversityCoreClient {
     public DiversityCoreClient(IEventBus bus) {
         bus.addListener(DiversityCoreClient::registerScreens);
+        bus.addListener(EventPriority.LOWEST, DiversityCoreClient::registerFruitLeafTints);
         TooltipEvents.register(NeoForge.EVENT_BUS);
     }
 
     private static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.CREATIVE_POWER_BANK.get(), CreativePowerBankScreen::new);
+    }
+
+    private static void registerFruitLeafTints(RegisterColorHandlersEvent.BlockTintSources event) {
+        for (var block : BuiltInRegistries.BLOCK) {
+            if (block instanceof FruitLeavesBlock leaves) {
+                event.register(event.getBlockColors().getTintSources(leaves.baseLeaves().defaultBlockState()), leaves);
+            }
+        }
     }
 }

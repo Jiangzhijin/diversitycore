@@ -78,6 +78,8 @@ public static final HangingVineEntry HANGING_VINE = CONTENT.crops()
 
 - 贴面藤蔓可附着于多个面。藤蔓物品和浆果都可以种植，选取方块和剪刀掉落使用藤蔓物品。每个无果段在随机刻有 11% 的概率结果，也可用骨粉催果。采摘后可再次结果。打破结果段掉落浆果，用剪刀打破时还掉落藤蔓物品。
 - 悬垂藤蔓附着在方块底面并向下生长，浆果可用于种植。新长出的段从无果状态开始。每个无果的末端和茎段在随机刻独立以 11% 的概率结果，也可用骨粉催果。采摘后可再次结果。`maxAge()` 支持 0–25，默认 25。手动放置或续接的末端默认从 `age = 0` 开始，例如 `maxAge(8)` 允许新末端再自然延伸 8 格。剪短后恢复当前末端原有的年龄。达到上限或下方被挡住时，藤蔓仍可结果。
+- `allowManualExtension(false)` 禁止在已有同种藤段的正上方或正下方手动续接。默认允许续接，自然延伸仍由 `maxAge()` 控制。搭配 `maxAge(0)` 可将藤蔓限制为一格长。
+- `trellisCanopy(TagKey<Block>)` 可让悬垂藤蔓使用自身的末端和茎段贴图覆盖正上方的指定支撑。启用后，藤蔓的 `attached` 状态取 `none`、`x` 或 `z`，顶面贴图根据支撑的水平朝向旋转。该选项只负责显示，支撑能否种植仍由 `plantableOn()` 和原版附着规则决定。
 - 悬垂藤蔓的 `lightMode()` 同时控制末端和茎段。默认 `NO` 始终为 0，`ONLY_MATURE` 在有果时发出 14 级光，`ALWAYS` 始终发出 14 级光。
 - `plantableOn()` 接受方块标签 ID 或 `TagKey<Block>`。指定后，外部支撑方块必须同时匹配标签和原版附着面规则。省略时按原版附着面规则处理。同种藤蔓仍可按原版规则相互支撑。
 - 悬垂藤蔓可用 `allowNonSturdySupport(BlockTags.LEAVES)` 允许从没有坚固附着面的树叶下方生长。指定了 `plantableOn()` 时，树叶仍须匹配种植标签。
@@ -260,6 +262,31 @@ CONTENT.crops().createSimple("tomato")
 原生回调不会自动追加默认种子、成熟条件或爆炸函数；这些由回调自行配置。
 provider 将表类型设为 `BLOCK`，并按当前方块的掉落表 ID 输出到 `src/generated/resources`。
 修改声明后先运行 `runData`，再构建；不要手动修改生成的 JSON。
+
+## 果树
+
+```java
+public static final FruitTreeEntry CHERRY = CONTENT.crops().createFruitTree("cherry")
+    .trunk(Blocks.CHERRY_LOG)
+    .leaves(Blocks.CHERRY_LEAVES)
+    .shapeFrom(TreeFeatures.CHERRY)
+    .displayName("Cherry Fruit Tree Sapling")
+    .fruit(item -> item.displayName("Cherry").tag("c:fruits"))
+    .register();
+```
+
+树干应属于 `#minecraft:logs`，树叶须为 `LeavesBlock`。未指定 `shapeFrom` 时使用橡树的生长形状。
+树苗和果实的默认贴图分别为 `block/cherry_sapling` 和 `item/cherry`。叠层默认使用
+`<模组ID>:block/overlay/<果树ID>`，可用 `.overlay(...)` 覆盖。叠层需要从 `cherry_stage0.png`
+到 `cherry_stage3.png` 四张透明纹理，放在 `textures/block/overlay` 下。消费模组可从横向贴图条在构建时切片。
+树冠生成后，只有至少一面接触空气的叶块有机会变成结果叶。成熟后右键可收获果实，树叶会留在原位并进入下一轮生长。
+
+要复用现有果实物品，可使用 `.fruit(() -> Items.APPLE)` 或直接传入已有物品的 `DeferredItem`。
+Core 只为这类果树注册树苗和结果叶，采摘时掉落指定物品。
+
+在数据生成事件中，除了已有的模型、掉落物、语言和标签 provider，再注册
+`new ModFruitTreeProvider(output, CONTENT, event.getWorldLookupProvider())` 来输出树苗引用的 Feature。
+注册结果提供果实、树苗、结果叶和 Feature key。需要在野外生成时，消费模组可以给该 Feature 配置放置条件并加入群系。
 
 ## 验证
 

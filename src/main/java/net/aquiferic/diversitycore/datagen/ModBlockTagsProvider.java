@@ -10,6 +10,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.data.BlockTagsProvider;
@@ -26,9 +27,15 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
     protected void addTags(HolderLookup.Provider registries) {
         for (var entry : content.tags().blockEntries()) {
             var appender = tag(entry.tag());
-            var key = ResourceKey.create(Registries.BLOCK, entry.id());
-            if (entry.required()) appender.add(key);
-            else appender.addOptional(key);
+            if (entry.tagReference()) {
+                var key = TagKey.create(Registries.BLOCK, entry.id());
+                if (entry.required()) appender.addTag(key);
+                else appender.addOptionalTag(key);
+            } else {
+                var key = ResourceKey.create(Registries.BLOCK, entry.id());
+                if (entry.required()) appender.add(key);
+                else appender.addOptional(key);
+            }
         }
         if (DiversityCore.MODID.equals(content.namespace())) {
             // Emit the public opt-in tag even before any blocks declare membership.
@@ -71,6 +78,11 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
         }
         for (var definition : content.hangingVineDefinitions()) {
             tag(BlockTags.CLIMBABLE).add(definition.entry().head().key()).add(definition.entry().body().key());
+        }
+        for (var definition : content.fruitTreeDefinitions()) {
+            tag(BlockTags.LEAVES).add(definition.entry().fruitLeaves().key());
+            tag(BlockTags.SAPLINGS).add(definition.entry().sapling().key());
+            tag(BlockTags.WASHED_AWAY_BY_FLUIDS).add(definition.entry().sapling().key());
         }
     }
 }

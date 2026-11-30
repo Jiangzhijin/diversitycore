@@ -3,6 +3,7 @@ package net.aquiferic.diversitycore.verification;
 import java.util.ArrayList;
 import java.util.stream.Stream;
 import net.aquiferic.diversitycore.datagen.*;
+import net.aquiferic.diversitycore.content.block.HangingVineCanopy;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -26,6 +27,7 @@ public final class CropClientVerification {
         event.addProvider(new ModModelProvider(output, content));
         event.addProvider(new ModLootProvider(output, content, event.getReloadableLookupProvider()));
         event.addProvider(new ModBlockTagsProvider(output, content, event.getWorldLookupProvider()));
+        event.addProvider(new ModFruitTreeProvider(output, content, event.getWorldLookupProvider()));
         event.addProvider(new ModItemTagsProvider(output, content, event.getWorldLookupProvider()));
         event.addProvider(new ModLanguageProvider(output, content, "en_us"));
         event.addProvider(new ModLanguageProvider(output, content, "zh_cn"));
@@ -153,11 +155,15 @@ public final class CropClientVerification {
                 var quads = parts.stream().flatMap(part -> part.getQuads(null).stream()).toList();
                 long faces = vine instanceof VineBlock ? VineBlock.PROPERTY_BY_DIRECTION.values().stream()
                         .filter(state::getValue).count() : 0;
-                long expected = vine instanceof VineBlock ? (faces == 0 ? 10 : faces * 2) : 4;
+                var canopy = state.getOptionalValue(HangingVineCanopy.ATTACHED).orElse(HangingVineCanopy.NONE);
+                long expected = vine instanceof VineBlock ? (faces == 0 ? 10 : faces * 2)
+                        : canopy == HangingVineCanopy.NONE ? 4 : 13;
                 boolean ripe = state.getValue(CaveVines.BERRIES);
                 if (quads.size() != expected || quads.stream().anyMatch(quad ->
                         quad.materialInfo().layer() != ChunkSectionLayer.CUTOUT
-                                || quad.materialInfo().sprite().contents().name().getPath().endsWith("_ripe") != ripe)) {
+                                || quad.materialInfo().sprite().contents().name().getPath().endsWith("_ripe")
+                                        != (ripe && (canopy == HangingVineCanopy.NONE
+                                                || quad.position(0).y() < 1 || quad.position(2).y() < 1)))) {
                     throw new AssertionError("Wrong vine geometry, layer or fruit texture: " + state);
                 }
                 checked++;
