@@ -12,6 +12,12 @@ public final class GuiDrawing {
         blit(graphics, x, y, region.x(), region.y(), region.width(), region.height());
     }
 
+    /** Tiles the middle of a vertical bar while keeping both ends at their original size. */
+    public static void drawVerticalBar(GuiGraphicsExtractor graphics, GuiSprites.VerticalBar bar, int x, int y, int height) {
+        var slice = new GuiSprites.NineSlice(bar.region(), 0, bar.top(), 0, bar.bottom());
+        drawNineSlice(graphics, slice, x, y, bar.region().width(), height);
+    }
+
     /** Keeps corners at their original size and tiles the edges and center without stretching. */
     public static void drawNineSlice(GuiGraphicsExtractor graphics, GuiSprites.NineSlice slice,
             int x, int y, int width, int height) {

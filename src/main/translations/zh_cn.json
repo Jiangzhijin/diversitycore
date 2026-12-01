@@ -8,5 +8,11 @@
   "config.jade.plugin_diversitycore.energy_bar_true": "仅 Diversity 模组",
   "config.jade.plugin_diversitycore.energy_bar_false": "关闭",
   "config.jade.plugin_diversitycore.energy_bar_desc": "全部：替换 Jade 识别到的所有方块能量显示。仅 Diversity 模组：仅替换实现 EnergyBarProvider 接口的方块。关闭：保留原始显示。",
-  "jade.diversitycore.energy_with_unit": "%s / %s %s"
+  "jade.diversitycore.energy_with_unit": "%s / %s %s",
+  "gui.diversitycore.remaining_burn_time": "剩余燃烧时间：%s 刻",
+  "recipe.diversitycore.fuel_generator": "燃料发电",
+  "recipe.diversitycore.fuel_generator.duration": "燃烧时长：%s 刻",
+  "recipe.diversitycore.fuel_generator.power": "基础发电功率：%s FE/t",
+  "recipe.diversitycore.fuel_generator.total": "总发电量：%s FE",
+  "recipe.diversitycore.fuel_generator.reference": "实际燃料数值可能随环境变化"
 }

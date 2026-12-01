@@ -35,6 +35,13 @@ sourceSets {
 
 repositories {
     maven {
+        url = "https://maven.blamejared.com"
+        content {
+            includeGroup "mezz.jei"
+            includeGroup "net.mezzdev.config"
+        }
+    }
+    maven {
         url = "https://www.cursemaven.com"
         content { includeGroup "curse.maven" }
     }
@@ -117,6 +124,16 @@ neoForge {
             disableIdeRun()
         }
 
+        machineClientVerification {
+            client()
+            sourceSet = sourceSets.verification
+            loadedMods = [mods.diversitycore, mods.diversitycore_verification]
+            gameDirectory = layout.buildDirectory.dir('machine-client-run')
+            systemProperty 'diversitycore.verifyMachineClient', 'true'
+            programArguments.addAll '--width', '640', '--height', '480'
+            disableIdeRun()
+        }
+
         cropDataVerification {
             clientData()
             sourceSet = sourceSets.verification
@@ -157,12 +174,12 @@ configurations {
 dependencies {
     // Optional integration; players install Jade separately.
     compileOnly "curse.maven:jade-324717:9042207" // NeoForge 26.3.5
-    // Example optional mod dependency with JEI
-    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
-    // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
-    // compileOnly "mezz.jei:jei-${mc_version}-neoforge-api:${jei_version}"
-    // We add the full version to localRuntime, not runtimeOnly, so that we do not publish a dependency on it
-    // localRuntime "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
+    def jeiVersion = "31.23.0.131"
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jeiVersion}"
+    if (providers.gradleProperty("withJei").isPresent()) {
+        localRuntime "curse.maven:jei-238222:9884864" // JEI 31.23.0.131 for NeoForge 26.3
+        localRuntime "net.mezzdev.config:mezz_config-${minecraft_version}-neoforge:0.7.1"
+    }
 
     // Example mod dependency using a mod jar from ./libs with a flat dir repository
     // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
@@ -388,6 +405,9 @@ tasks.register('stageCropClientResources', Copy) {
     into(layout.buildDirectory.dir('resources/verification/assets'))
 }
 tasks.named('runCropRenderVerification') {
+    dependsOn tasks.named('stageCropClientResources')
+}
+tasks.named('runMachineClientVerification') {
     dependsOn tasks.named('stageCropClientResources')
 }
 

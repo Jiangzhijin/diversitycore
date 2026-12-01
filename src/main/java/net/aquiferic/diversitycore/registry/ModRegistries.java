@@ -3,6 +3,7 @@ package net.aquiferic.diversitycore.registry;
 import net.aquiferic.diversitycore.DiversityCore;
 import net.aquiferic.diversitycore.api.registry.ContentRegistry;
 import net.aquiferic.diversitycore.api.recipe.RecipeRegistry;
+import net.aquiferic.diversitycore.network.RecipeViewerSync;
 import net.aquiferic.diversitycore.worldgen.FruitLeavesDecorator;
 import net.neoforged.bus.api.IEventBus;
 
@@ -20,7 +21,8 @@ public final class ModRegistries {
         ModBlocks.init();
         ModCreativeTabs.init();
         ModRecipes.init();
-        RECIPES.freeze();
+        RECIPES.register(bus);
+        RecipeViewerSync.register(bus);
         CONTENT.register(bus);
         ModBlockEntities.register(bus);
         ModMenus.MENUS.register(bus);

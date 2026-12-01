@@ -28,6 +28,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Direction;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
@@ -49,6 +50,7 @@ public final class ModModelProvider extends ModelProvider {
             items.generateFlatItem(definition.holder().get(), definition.texture(), template);
         }
         for (var definition : content.blockDefinitions()) {
+            if (content.hasCustomBlockModel(definition.holder().getId())) continue;
             var block = definition.holder().get();
             var model = ModelTemplates.CUBE_ALL.create(block, TextureMapping.cube(new Material(definition.texture())), blocks.modelOutput);
             blocks.blockStateOutput.accept(BlockModelGenerators.createSimpleBlock(block, BlockModelGenerators.plainVariant(model)));
@@ -298,7 +300,7 @@ public final class ModModelProvider extends ModelProvider {
     protected Stream<? extends Holder<Block>> getKnownBlocks() {
         return Stream.<Stream<? extends Holder<Block>>>of(
                 content.simpleCropDefinitions().stream().map(d -> d.entry().block()),
-                content.blockDefinitions().stream().map(d -> d.holder()),
+                content.blockDefinitions().stream().filter(d -> !content.hasCustomBlockModel(d.holder().getId())).map(d -> d.holder()),
                 content.cropDefinitions().stream().flatMap(d -> Stream.concat(
                         Stream.of(d.entry().block()), d.entry().upperBlock().stream())),
                 content.berryBushDefinitions().stream().map(d -> d.entry().block()),
@@ -308,8 +310,10 @@ public final class ModModelProvider extends ModelProvider {
     }
 
     @Override
-    protected java.util.stream.Stream<? extends net.minecraft.core.Holder<net.minecraft.world.item.Item>> getKnownItems() {
-        return java.util.stream.Stream.concat(content.itemDefinitions().stream().map(d -> d.holder()),
-            content.blockDefinitions().stream().filter(d -> d.item() != null).map(d -> d.item()));
+    protected Stream<? extends Holder<Item>> getKnownItems() {
+        return Stream.concat(content.itemDefinitions().stream().map(d -> d.holder()),
+            content.blockDefinitions().stream()
+                .filter(d -> d.item() != null && !content.hasCustomBlockModel(d.holder().getId()))
+                .map(d -> d.item()));
     }
 }

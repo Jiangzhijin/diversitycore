@@ -54,6 +54,7 @@ public final class ContentRegistryVerification {
             .tagBoth("c:verification/shared")
             .register();
         registered.blocks().create("hidden").noItem().tag("diversitycore_verification:block_only").register();
+        MachineVerification.register(bus, registered);
         var itemTag = registered.tags().item("c:verification/direct");
         itemTag.addOptional("minecraft:stick", "absent_mod:external_item")
             .add("minecraft:stick").addOptional("minecraft:stick", "absent_mod:external_item")
@@ -93,7 +94,7 @@ public final class ContentRegistryVerification {
         var cube = registered.blockDefinitions().getFirst();
         require(cube.holder().get() instanceof CustomBlock, "Custom block factory");
         require(cube.holder().get().asItem() == cube.item().get(), "BlockItem must be linked to its block");
-        require(net.aquiferic.diversitycore.registry.ModRegistries.CONTENT.creativeItems().size() == 2, "Main content remains isolated from fixtures");
+        require(net.aquiferic.diversitycore.registry.ModRegistries.CONTENT.creativeItems().size() == 3, "Main content remains isolated from fixtures");
         event.addProvider(new ModLootProvider(event.getGenerator().getPackOutput(), registered, event.getReloadableLookupProvider()));
         event.addProvider(new ModItemTagsProvider(event.getGenerator().getPackOutput(), registered, event.getWorldLookupProvider()));
         event.addProvider(new ModBlockTagsProvider(event.getGenerator().getPackOutput(), registered, event.getWorldLookupProvider()));

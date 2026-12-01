@@ -9,6 +9,7 @@
     "minecraft:dropper",
     "minecraft:observer",
     "minecraft:piston",
-    "minecraft:sticky_piston"
+    "minecraft:sticky_piston",
+    "diversitycore:generator"
   ]
 }

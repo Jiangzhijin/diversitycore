@@ -3,6 +3,10 @@ package net.aquiferic.diversitycore.registry;
 import static net.aquiferic.diversitycore.registry.ModRegistries.CONTENT;
 
 import net.aquiferic.diversitycore.content.block.CreativePowerBankBlock;
+import net.aquiferic.diversitycore.api.machine.MachineEntry;
+import net.aquiferic.diversitycore.api.recipe.viewer.RecipeViewerRegistry;
+import net.aquiferic.diversitycore.content.machine.FuelGenerator;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -19,9 +23,24 @@ public final class ModBlocks {
         .tag("diversitycore:wrench_breakable")
         .register();
 
+    public static final MachineEntry GENERATOR = CONTENT.machines().create("generator")
+        .input(FuelGenerator.FUEL_SLOT, FuelGenerator::hasFuelComponent)
+        .output(FuelGenerator.REMAINDER_SLOT)
+        .energy(e -> e.capacity(10_000).maxInput(0).maxOutput(1_000).acceptsEnergy(false))
+        .pushEnergy()
+        .stat(FuelGenerator.POWER, FuelGenerator.BASE_POWER)
+        .logic(FuelGenerator::new)
+        .displayName("Fuel Generator")
+        .displayName("zh_cn", "燃料发电机")
+        .customModel()
+        .register();
+
     private ModBlocks() {
     }
 
     static void init() {
+        RecipeViewerRegistry.register(new RecipeViewerRegistry.Category(FuelGenerator.CATEGORY,
+            Component.translatable("recipe.diversitycore.fuel_generator"), () -> GENERATOR.item().get().getDefaultInstance(), 3),
+            level -> FuelGenerator.displays(level, GENERATOR));
     }
 }

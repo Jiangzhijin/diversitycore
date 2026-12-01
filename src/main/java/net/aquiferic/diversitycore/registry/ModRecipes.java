@@ -10,5 +10,11 @@ public final class ModRecipes {
             .define('L', "#c:leathers")
             .define('I', "#c:ingots/iron")
             .register();
+        ModRegistries.RECIPES.shaped("generator", ModBlocks.GENERATOR.item())
+            .pattern("IRI", "IFI", "IRI")
+            .define('I', "#c:ingots/iron")
+            .define('R', "minecraft:redstone")
+            .define('F', "minecraft:blast_furnace")
+            .register();
     }
 }

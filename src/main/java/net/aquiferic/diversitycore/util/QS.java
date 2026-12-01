@@ -5,10 +5,14 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.CookingFuel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviders;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ResolvableFloat;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
 
 /**
- * Quickly converts strings to other types.
+ * Quickly converts primitive values to other types.
  */
 public final class QS {
     private QS() {
@@ -56,5 +60,10 @@ public final class QS {
     }
     public static Identifier idt(String namespace, String path) {
         return  Identifier.fromNamespaceAndPath(namespace, path);
+    }
+
+    /** Creates a CookingFuel component. */
+    public static CookingFuel cf(int time) {
+        return new CookingFuel(new ResolvableInt.Constant(time), ResolvableFloat.fromKey(ContextFloatProviders.COOKING_DEFAULT_SPEED_MULTIPLIER));
     }
 }

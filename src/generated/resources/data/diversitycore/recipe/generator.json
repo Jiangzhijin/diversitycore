@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "F": "minecraft:blast_furnace",
+    "I": "#c:ingots/iron",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "IRI",
+    "IFI",
+    "IRI"
+  ],
+  "result": {
+    "id": "diversitycore:generator"
+  }
+}

@@ -2,27 +2,77 @@ package net.aquiferic.diversitycore.api.recipe;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.function.Supplier;
 import net.aquiferic.diversitycore.api.registry.TagValidator;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.equipment.trim.TrimPattern;
 import net.minecraft.world.level.ItemLike;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Declare recipes during mod construction, then freeze before running data generation. */
 public final class RecipeRegistry {
     private final String namespace;
     private final Map<Identifier, RecipeDeclaration<?>> recipes = new LinkedHashMap<>();
+    private final DeferredRegister<RecipeType<?>> types;
+    private final DeferredRegister<RecipeSerializer<?>> serializers;
+    private final Set<Identifier> typeIds = new LinkedHashSet<>();
+    private final Set<Supplier<? extends RecipeType<?>>> syncedTypes = new LinkedHashSet<>();
     private boolean frozen;
+    private boolean bound;
 
     public RecipeRegistry(String namespace) {
         this.namespace = TagValidator.parse(java.util.Objects.requireNonNull(namespace, "namespace") + ":validation").getNamespace();
+        types = DeferredRegister.create(Registries.RECIPE_TYPE, this.namespace);
+        serializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, this.namespace);
     }
     public String namespace() { return namespace; }
     public boolean isFrozen() { return frozen; }
     public int size() { return recipes.size(); }
     /** Closing an already frozen registry is harmless. */
     public void freeze() { frozen = true; }
+
+    /**
+     * Declares a native recipe type and serializer under the same ID.
+     * A type marked for sync must supply a serializer with a network codec.
+     */
+    public <T extends Recipe<?>> RecipeTypeEntry<T> registerType(String path,
+            Supplier<RecipeSerializer<T>> serializer, boolean syncToClient) {
+        Identifier id = id(path);
+        java.util.Objects.requireNonNull(serializer, "serializer");
+        if (!typeIds.add(id)) throw new IllegalArgumentException("Duplicate recipe type " + id);
+        var type = types.register(path, () -> RecipeType.<T>simple(id));
+        var serializerHolder = serializers.register(path, serializer);
+        if (syncToClient) syncedTypes.add(type);
+        return new RecipeTypeEntry<>(type, serializerHolder);
+    }
+
+    /** Binds native registrations and closes declarations for this namespace. */
+    public void register(IEventBus bus) {
+        java.util.Objects.requireNonNull(bus, "bus");
+        if (bound) throw new IllegalStateException("Recipe registry is already bound for " + namespace);
+        bound = true;
+        freeze();
+        if (!typeIds.isEmpty()) {
+            types.register(bus);
+            serializers.register(bus);
+        }
+        if (!syncedTypes.isEmpty()) NeoForge.EVENT_BUS.addListener(this::syncTypes);
+    }
+
+    private void syncTypes(OnDatapackSyncEvent event) {
+        for (var type : syncedTypes) event.sendRecipes(type.get());
+    }
 
     void ensureOpen() {
         if (frozen) throw new IllegalStateException("Recipe declarations are closed for " + namespace);

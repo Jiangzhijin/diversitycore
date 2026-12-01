@@ -2,12 +2,18 @@ package net.aquiferic.diversitycore.api.registry;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Consumer;
+import net.aquiferic.diversitycore.api.machine.MachineDefinition;
+import net.aquiferic.diversitycore.api.machine.MachineEntry;
+import net.aquiferic.diversitycore.content.block.MachineBlock;
+import net.aquiferic.diversitycore.content.blockentity.MachineBlockEntity;
 import net.aquiferic.diversitycore.content.block.BerryBushBlock;
 import net.aquiferic.diversitycore.content.block.CropPlantBlock;
 import net.aquiferic.diversitycore.content.block.FruitLeavesBlock;
@@ -17,6 +23,7 @@ import net.aquiferic.diversitycore.content.block.HangingVineBodyBlock;
 import net.aquiferic.diversitycore.content.block.HangingVineHeadBlock;
 import net.aquiferic.diversitycore.content.block.SimpleCropPlantBlock;
 import net.aquiferic.diversitycore.content.block.WaterCropPlantBlock;
+import net.aquiferic.diversitycore.util.QS;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -25,6 +32,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.neoforged.bus.api.IEventBus;
@@ -32,6 +40,8 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 
 /**
  * During mod construction, declare contents first, then invoke {@link #register(IEventBus)} to bind.
@@ -41,9 +51,13 @@ public final class ContentRegistry {
     private final String namespace;
     private final DeferredRegister.Items itemRegister;
     private final DeferredRegister.Blocks blockRegister;
+    private final DeferredRegister<BlockEntityType<?>> machineTypes;
     private final Items items = new Items();
     private final Blocks blocks = new Blocks();
     private final Crops crops = new Crops();
+    private final Machines machines = new Machines();
+    private final Map<Identifier, MachineEntry> machineEntries = new LinkedHashMap<>();
+    private final Set<Identifier> customBlockModels = new HashSet<>();
     private final ContentTags tags = new ContentTags(this);
     private final List<CropDefinition> cropDefinitions = new ArrayList<>();
     private final List<SimpleCropDefinition> simpleCropDefinitions = new ArrayList<>();
@@ -61,6 +75,7 @@ public final class ContentRegistry {
         this.namespace = Identifier.fromNamespaceAndPath(namespace, "validation").getNamespace();
         itemRegister = DeferredRegister.createItems(namespace);
         blockRegister = DeferredRegister.createBlocks(namespace);
+        machineTypes = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, namespace);
     }
 
     public Items items() {
@@ -72,6 +87,8 @@ public final class ContentRegistry {
     }
 
     public Crops crops() { return crops; }
+    public Machines machines() { return machines; }
+    public boolean hasCustomBlockModel(Identifier blockId) { return customBlockModels.contains(blockId); }
 
     public ContentTags tags() { return tags; }
 
@@ -106,7 +123,50 @@ public final class ContentRegistry {
         bound = true;
         blockRegister.register(bus);
         itemRegister.register(bus);
+        if (!machineEntries.isEmpty()) {
+            machineTypes.register(bus);
+            bus.addListener(this::registerMachineCapabilities);
+        }
         bus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(this::validateCropSeeds));
+    }
+
+    private void registerMachineCapabilities(RegisterCapabilitiesEvent event) {
+        for (var entry : machineEntries.values()) {
+            if (!entry.definition().slots().isEmpty()) {
+                event.registerBlockEntity(Capabilities.Item.BLOCK, entry.blockEntity().get(), MachineBlockEntity::itemPort);
+            }
+            if (entry.definition().acceptsEnergy() || entry.definition().suppliesEnergy()) {
+                event.registerBlockEntity(Capabilities.Energy.BLOCK, entry.blockEntity().get(), MachineBlockEntity::energyPort);
+            }
+        }
+    }
+
+    MachineEntry addMachine(MachineBuilder builder, MachineDefinition definition,
+            Consumer<BlockBehaviour.Properties> properties, boolean customModel, boolean wrenchSupport) {
+        ensureOpen();
+        String path = definition.id().getPath();
+        checkAvailable(blockNames, path, "machine block");
+        checkAvailable(itemNames, path, "machine item");
+        var block = blockRegister.registerBlock(path, p -> new MachineBlock(p, () -> machineEntries.get(definition.id())), () -> {
+                var settings = BlockBehaviour.Properties.of().strength(3.5F, 6).requiresCorrectToolForDrops();
+                properties.accept(settings);
+                return settings;
+            });
+        var item = itemRegister.registerSimpleBlockItem(path, block);
+        var type = machineTypes.register(path, () ->
+            new BlockEntityType<MachineBlockEntity>(
+                (pos, state) -> ((MachineBlock) state.getBlock()).newBlockEntity(pos, state), block.get()));
+        var entry = new MachineEntry(definition, block, item, type);
+        machineEntries.put(definition.id(), entry);
+        blockNames.add(path);
+        itemNames.add(path);
+        if (customModel) customBlockModels.add(definition.id());
+        var pickaxe = QS.blt("minecraft:mineable/pickaxe");
+        var tags = wrenchSupport
+            ? Set.of(pickaxe, QS.blt("diversitycore:wrench_rotatable"), QS.blt("diversitycore:wrench_breakable"))
+            : Set.of(pickaxe);
+        blockDefinitions.add(new BlockDefinition(block, item, builder.texture, Map.copyOf(builder.names), tags, Set.of()));
+        return entry;
     }
 
     void ensureOpen() {
@@ -318,6 +378,15 @@ public final class ContentRegistry {
                 throw new IllegalStateException("Crop seed must be a BlockItem that plants " + entry.block().getId());
             }
             Objects.requireNonNull(entry.produce().get(), "Crop produce");
+        }
+    }
+
+    public final class Machines {
+        private Machines() {}
+
+        public MachineBuilder create(String path) {
+            ensureOpen();
+            return new MachineBuilder(ContentRegistry.this, id(path));
         }
     }
 

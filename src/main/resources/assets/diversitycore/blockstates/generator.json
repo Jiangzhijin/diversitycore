@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=north,status=idle": {
+      "model": "diversitycore:block/generator"
+    },
+    "facing=north,status=run": {
+      "model": "diversitycore:block/generator_run"
+    },
+    "facing=north,status=pause": {
+      "model": "diversitycore:block/generator_pause"
+    },
+    "facing=north,status=err": {
+      "model": "diversitycore:block/generator_err"
+    },
+    "facing=east,status=idle": {
+      "model": "diversitycore:block/generator",
+      "y": 90
+    },
+    "facing=east,status=run": {
+      "model": "diversitycore:block/generator_run",
+      "y": 90
+    },
+    "facing=east,status=pause": {
+      "model": "diversitycore:block/generator_pause",
+      "y": 90
+    },
+    "facing=east,status=err": {
+      "model": "diversitycore:block/generator_err",
+      "y": 90
+    },
+    "facing=south,status=idle": {
+      "model": "diversitycore:block/generator",
+      "y": 180
+    },
+    "facing=south,status=run": {
+      "model": "diversitycore:block/generator_run",
+      "y": 180
+    },
+    "facing=south,status=pause": {
+      "model": "diversitycore:block/generator_pause",
+      "y": 180
+    },
+    "facing=south,status=err": {
+      "model": "diversitycore:block/generator_err",
+      "y": 180
+    },
+    "facing=west,status=idle": {
+      "model": "diversitycore:block/generator",
+      "y": 270
+    },
+    "facing=west,status=run": {
+      "model": "diversitycore:block/generator_run",
+      "y": 270
+    },
+    "facing=west,status=pause": {
+      "model": "diversitycore:block/generator_pause",
+      "y": 270
+    },
+    "facing=west,status=err": {
+      "model": "diversitycore:block/generator_err",
+      "y": 270
+    }
+  }
+}

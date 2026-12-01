@@ -1,0 +1,5 @@
+{
+  "type": "diversitycore_verification:stone_fixture",
+  "ingredient": "minecraft:stone",
+  "result": { "id": "minecraft:emerald" }
+}

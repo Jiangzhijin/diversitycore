@@ -3,13 +3,16 @@ package net.aquiferic.diversitycore.client;
 import net.aquiferic.diversitycore.DiversityCore;
 import net.aquiferic.diversitycore.api.tooltip.TooltipEvents;
 import net.aquiferic.diversitycore.client.screen.CreativePowerBankScreen;
+import net.aquiferic.diversitycore.client.screen.MachineScreen;
 import net.aquiferic.diversitycore.content.block.FruitLeavesBlock;
 import net.aquiferic.diversitycore.registry.ModMenus;
+import net.aquiferic.diversitycore.network.RecipeViewerSync;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -21,10 +24,12 @@ public final class DiversityCoreClient {
         bus.addListener(DiversityCoreClient::registerScreens);
         bus.addListener(EventPriority.LOWEST, DiversityCoreClient::registerFruitLeafTints);
         TooltipEvents.register(NeoForge.EVENT_BUS);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> RecipeViewerSync.clearClientSession());
     }
 
     private static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.CREATIVE_POWER_BANK.get(), CreativePowerBankScreen::new);
+        event.register(ModMenus.MACHINE.get(), MachineScreen::new);
     }
 
     private static void registerFruitLeafTints(RegisterColorHandlersEvent.BlockTintSources event) {
