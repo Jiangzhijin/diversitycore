@@ -2,6 +2,7 @@ package net.aquiferic.diversitycore;
 
 import com.mojang.logging.LogUtils;
 import net.aquiferic.diversitycore.registry.ModRegistries;
+import net.aquiferic.diversitycore.command.UtilityCommands;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
@@ -14,5 +15,6 @@ public final class DiversityCore {
     public DiversityCore(IEventBus modEventBus) {
         LOGGER.info("[Diversity Core] Registering contents...");
         ModRegistries.register(modEventBus);
+        UtilityCommands.register(modEventBus);
     }
 }
